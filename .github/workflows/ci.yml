@@ -29,6 +29,10 @@ jobs:
         run: uv run mypy
       - name: Test
         run: uv run pytest
+      - name: Seed the demo through the API (offline models)
+        run: uv run pytest -m seed -rs
+        env:
+          SEED_API_URL: inprocess
       - name: Migration renders
         run: uv run alembic upgrade head --sql > /dev/null
 

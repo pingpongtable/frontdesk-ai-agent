@@ -14,8 +14,8 @@ agent_config:
     Hello, I'm Mira from Prominence Hospital. I can help with health-screening packages,
     payment schemes, doctors and appointments. How can I help you today?
   allow_web: false
-  primary_model: openai/gpt-4o-mini
+  primary_model: anthropic/claude-haiku-4.5
   fallback_models:
-    - anthropic/claude-3.5-haiku
+    - openai/gpt-4o-mini
     - google/gemini-2.0-flash-001
   monthly_token_budget: 5000000

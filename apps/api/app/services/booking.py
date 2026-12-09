@@ -144,6 +144,7 @@ class SlotView:
             "starts_at": aware(self.slot.starts_at).isoformat(),
             "local_time": local.strftime("%a %d %b, %I:%M %p").replace(" 0", " "),
             "local_date": local.date().isoformat(),
+            "local_hhmm": local.strftime("%H:%M"),
             "doctor": self.doctor.name,
             "doctor_id": str(self.doctor.id),
             "languages": self.doctor.languages,

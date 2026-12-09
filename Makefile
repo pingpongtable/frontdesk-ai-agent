@@ -2,7 +2,7 @@
 # or scripts/seed.ps1.
 API := apps/api
 
-.PHONY: install dev-api dev-admin dev-widget up down migrate test lint typecheck seed
+.PHONY: install dev-api dev-admin dev-widget up down migrate test lint typecheck seed seed-check
 
 install:
 	cd $(API) && uv sync
@@ -39,5 +39,10 @@ typecheck:
 	pnpm -r typecheck
 
 # Enter the demo seed data through a running API (SEED_API_URL, default localhost:8000).
+# Chats use the API's configured models (MODEL_MODE=live uses real models and tokens).
 seed:
 	cd $(API) && uv run pytest -m seed -rs
+
+# Same suite against a throwaway in-process API with offline models (what CI runs).
+seed-check:
+	cd $(API) && SEED_API_URL=inprocess uv run pytest -m seed -rs

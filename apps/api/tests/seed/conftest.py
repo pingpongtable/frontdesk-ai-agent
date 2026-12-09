@@ -1,10 +1,13 @@
-"""Fixtures for the seed suite. It talks to a *running* API over HTTP.
+"""Fixtures for the seed suite. It talks to the API over HTTP only.
 
 Environment:
-  SEED_API_URL         base URL of the API (default http://localhost:8000)
+  SEED_API_URL         base URL of a running API (default http://localhost:8000), or
+                       "inprocess" to start the app in this process on a temporary SQLite
+                       database with offline (recorded/deterministic) models: used in CI.
   SEED_STAFF_PASSWORD  password for every seeded staff account; generated if unset
 """
 
+import asyncio
 import os
 import secrets
 from collections.abc import Iterator
@@ -80,10 +83,39 @@ def ctx() -> SeedContext:
     return _context
 
 
+def _inprocess_client(tmp: str) -> Iterator[httpx.Client]:
+    from fastapi.testclient import TestClient
+    from sqlmodel import SQLModel
+
+    import app.models  # noqa: F401
+    from app.config import get_settings
+    from app.db import dispose_engine, get_engine
+
+    os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp}/seed.db"
+    os.environ["MODEL_MODE"] = "offline"
+    os.environ.setdefault("JWT_SECRET", secrets.token_urlsafe(32))
+    get_settings.cache_clear()
+
+    async def create() -> None:
+        async with get_engine().begin() as conn:
+            await conn.run_sync(SQLModel.metadata.create_all)
+        await dispose_engine()
+
+    asyncio.run(create())
+    from app.main import create_app
+
+    with TestClient(create_app()) as client:
+        yield client
+
+
 @pytest.fixture(scope="session")
-def api(ctx: SeedContext) -> Iterator[SeedApi]:
+def api(ctx: SeedContext, tmp_path_factory: pytest.TempPathFactory) -> Iterator[SeedApi]:
     base = os.environ.get("SEED_API_URL", "http://localhost:8000")
-    with httpx.Client(base_url=base, timeout=60) as client:
+    if base == "inprocess":
+        for client in _inprocess_client(tmp_path_factory.mktemp("seed").as_posix()):
+            yield SeedApi(client, ctx)
+        return
+    with httpx.Client(base_url=base, timeout=120) as client:
         try:
             client.get("/health").raise_for_status()
         except httpx.HTTPError as exc:

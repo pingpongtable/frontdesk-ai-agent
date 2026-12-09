@@ -7,7 +7,7 @@ anything that depends on a skipped step skips too, so this suite fills in as fea
 The paths below are the planned API surface; adjust them as routers are built.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -20,8 +20,20 @@ pytestmark = pytest.mark.seed
 def test_01_workspace_and_owner(api: SeedApi, ctx: SeedContext, staff_password: str) -> None:
     ws = load("workspace")["workspace"]
     owner = next(a for a in load("accounts")["accounts"] if a["role"] == "owner")
-    # TODO: POST /api/setup — first-run setup creating the workspace and owner account.
-    api.post("/api/setup", {"workspace": ws, "owner": {**owner, "password": staff_password}})
+    r = api.client.post(
+        "/api/setup",
+        json={
+            "workspace": {"name": ws["name"], "timezone": ws["timezone"]},
+            "owner": {
+                "email": owner["email"],
+                "full_name": owner["full_name"],
+                "password": staff_password,
+            },
+        },
+    )
+    if r.status_code == 404:
+        pytest.skip("TODO: POST /api/setup is not implemented yet")
+    assert r.status_code in (201, 409), r.text  # 409: already set up, just log in
     token = api.post("/api/auth/login", {"email": owner["email"], "password": staff_password})
     ctx.token = token["access_token"]
     ctx.ids["owner"] = token["account_id"]
@@ -72,8 +84,8 @@ def test_05_clinics_doctors_schedules(api: SeedApi, ctx: SeedContext) -> None:
             "capacity_per_slot": s["capacity"],
         }
         api.post("/api/schedules", body)
-    # TODO: POST /api/slots/generate — materialise slots for the next 4 weeks.
-    api.post("/api/slots/generate", {"days": 28})
+    # Four weeks ahead, plus three weeks back so past appointments have real slots.
+    api.post("/api/slots/generate", {"days": 28, "days_back": 21})
 
 
 def test_06_knowledge_base(api: SeedApi, ctx: SeedContext) -> None:
@@ -85,22 +97,28 @@ def test_06_knowledge_base(api: SeedApi, ctx: SeedContext) -> None:
 
 def test_07_customers_chat(api: SeedApi, ctx: SeedContext) -> None:
     """Customers are created the way real ones are: by opening the widget and chatting."""
-    customers = {c["ref"]: c for c in load("customers")["customers"]}
-    for conv in load("conversations")["conversations"]:
-        cust = customers[conv["customer"]]
-        # TODO: POST /api/widget/sessions — anonymous widget session; auto-creates end user.
-        session = api.post("/api/widget/sessions", _strip(cust))
+    tokens: dict[str, str] = {}
+    for cust in load("customers")["customers"]:
+        session = api.post("/api/widget/sessions", {"anonymous_id": cust["ref"], **_strip(cust)})
         ctx.ids[cust["ref"]] = session["end_user_id"]
-        headers = {"Authorization": f"Bearer {session['token']}"}
+        tokens[cust["ref"]] = session["token"]
+    for conv in load("conversations")["conversations"]:
+        headers = {"Authorization": f"Bearer {tokens[conv['customer']]}"}
+        api.request(
+            "POST", "/api/widget/consent", json={"language": conv["language"]}, headers=headers
+        )
         convo = api.request("POST", "/api/widget/conversations", json={}, headers=headers)
         ctx.ids[conv["ref"]] = convo["id"]
         for turn in conv["turns"]:
-            api.request(
+            result = api.request(
                 "POST",
                 f"/api/widget/conversations/{convo['id']}/messages",
                 json={"text": turn["user"]},
                 headers=headers,
             )
+            assert result["user_message"]["text"] == turn["user"]
+            if result["status"] == "open":
+                assert result["reply"] and result["reply"]["text"]
 
 
 def test_08_handoffs(api: SeedApi, ctx: SeedContext) -> None:
@@ -177,8 +195,23 @@ def _strip(item: dict, *extra: str) -> dict:
 
 
 def _find_slot(api: SeedApi, doctor_id: str, day: date, hhmm: str) -> str:
-    slots = api.get("/api/slots", doctor_id=doctor_id, date=day.isoformat())
+    """The doctor's slot at ``hhmm`` (clinic time) on ``day`` or the next working day of
+    theirs, since day offsets don't know each doctor's weekly schedule."""
+    slots = api.get("/api/slots", doctor_id=doctor_id, date=day.isoformat(), days=7)
     for s in slots:
-        if datetime.fromisoformat(s["starts_at"]).strftime("%H:%M") == hhmm:
+        if s["local_hhmm"] == hhmm and s["remaining"] > 0:
             return str(s["id"])
-    pytest.skip(f"no slot for doctor {doctor_id} on {day} at {hhmm}")
+    pytest.fail(f"no free slot for doctor {doctor_id} within a week of {day} at {hhmm}")
+
+
+def test_12_demo_data_is_in_place(api: SeedApi, ctx: SeedContext) -> None:
+    """The admin views have something to show."""
+    ctx.require("owner")
+    statuses = {a["status"] for a in api.get("/api/appointments")}
+    assert statuses == {"pending", "confirmed", "rescheduled", "cancelled", "completed", "no-show"}
+    convos = api.get("/api/conversations")
+    assert len(convos) >= len(load("conversations")["conversations"])
+    assert {c["status"] for c in convos} >= {"open", "closed"}
+    assert len(api.get("/api/tickets")) >= len(load("tickets")["tickets"])
+    assert {d["status"] for d in api.get("/api/kb/documents")} == {"ready"}
+    assert len(api.get("/api/follow-ups")) >= len(load("tickets")["follow_ups"])

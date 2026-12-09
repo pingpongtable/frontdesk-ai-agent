@@ -17,7 +17,12 @@ from app.db import dispose_engine, get_engine, sessionmaker
 
 
 @pytest.fixture(autouse=True)
-def _env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _env(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    if request.node.get_closest_marker("seed"):
+        yield  # the seed suite configures its own (session-wide) server
+        return
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}")
     monkeypatch.setenv("MODEL_MODE", "offline")
     monkeypatch.setenv("JWT_SECRET", "test-secret-not-for-production-use-0123456789")
