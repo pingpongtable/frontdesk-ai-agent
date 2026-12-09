@@ -6,8 +6,34 @@ explains products and prices, and books, reschedules or cancels **appointments**
 the **admin** app to watch the inbox, take over conversations, manage the catalogue,
 schedules and knowledge base, tune the bot, and track token usage and cost.
 
-> Status: scaffold. The API exposes `/health`, the database schema and first migration exist,
-> and the admin and widget apps are placeholders. Features land incrementally.
+> Status: the core chat loop works end to end (triage, knowledge answers with sources,
+> bookings with slot holds, complaints and handoff, guardrails, 5 languages) and the chat
+> widget follows the design. The admin app is still placeholders. See
+> [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) for what's needed to go live.
+
+## How a chat turn works
+
+```
+customer message ─► triage (Jev on OpenRouter → small-LLM fallback → keyword rules)
+   │                 intent · language · medical/emergency · frustration · injection
+   ├─ medical / emergency ─► fixed reply: no diagnosis, call 995 / A&E, book a consult
+   ├─ injection ─────────► scope reply        ├─ "a person, please" ─► handoff
+   └─ skill (Pydantic AI agent with only its own tools), via the model router:
+        knowledge  RAG over kb_chunks (pgvector), must cite sources, else "not sure"
+        booking    packages · slots · 10-min hold · book only after explicit confirm
+        complaint  empathetic reply · opens a ticket · hands off to staff
+        small talk
+   ─► grounding check on knowledge answers (retry once, then hand off)
+   ─► reply streamed to the widget (SSE) and stored with sources, model, tokens, latency
+```
+
+The model router tries the primary model (default Claude Haiku) and then the agent config's
+ordered fallbacks; it moves on when the monthly token budget is spent (primary only), on rate
+limits, provider errors and timeouts, and records every call in `usage_events` with its cost.
+
+`MODEL_MODE=offline` swaps every model (chat, triage, grounding, embeddings) for deterministic
+local stand-ins, so tests, CI and the seed run need no API key. Set `MODEL_MODE=live` and
+`OPENROUTER_API_KEY` for real answers.
 
 ## Stack
 
@@ -74,8 +100,9 @@ make typecheck   # mypy + tsc
 pnpm e2e         # Playwright (start the apps first; `pnpm exec playwright install chromium` once)
 ```
 
-The API tests need no database: model tests run on in-memory SQLite and the agent test uses
-Pydantic AI's `TestModel`, so no API key is needed. CI (`.github/workflows/ci.yml`) runs all of
+The API tests need no database or key: they run on SQLite with scripted or offline models.
+Postgres-only tests (pgvector search, concurrent booking) are marked `postgres` and run when
+`TEST_POSTGRES_URL` points at an empty database. CI (`.github/workflows/ci.yml`) runs all of
 the above plus an offline render of the Alembic migration.
 
 ## Demo seed data
@@ -99,7 +126,9 @@ make seed                  # macOS / Linux  (or ./scripts/seed.sh)
 ```
 
 Set `SEED_API_URL` to target another server and `SEED_STAFF_PASSWORD` to choose the staff
-password (otherwise one is generated and printed). Endpoints that are not built yet are
+password (otherwise one is generated and printed). `SEED_API_URL=inprocess` (or
+`make seed-check`) runs the whole suite against a throwaway in-process API with offline
+models; CI does this on every push. Endpoints that are not built yet are
 reported as skipped with a `TODO:` message, and steps that depend on them skip too; the suite
 fills in as features are built. Chat replay calls the configured model, so it uses tokens.
 `apps/api/tests/test_seed_fixtures.py` checks the fixtures' cross-references in the normal suite.

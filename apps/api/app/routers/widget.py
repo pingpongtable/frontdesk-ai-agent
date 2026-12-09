@@ -152,10 +152,11 @@ async def get_messages(
     rows = (
         await session.exec(
             select(Message)
-            .where(Message.conversation_id == convo.id)
+            .where(Message.conversation_id == convo.id, Message.role != MessageRole.system)
             .order_by(col(Message.created_at))
         )
     ).all()
+    # System notes are for staff; the customer sees the handoff banner instead.
     return {"status": convo.status.value, "messages": [message_out(m) for m in rows]}
 
 

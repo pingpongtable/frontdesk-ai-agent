@@ -5,21 +5,29 @@
  * Gives utilities such as bg-burgundy-700, text-plum-800, bg-primary, text-danger.
  */
 @theme {
-  /* Burgundy: primary actions, sidebar, chat */
+  /* Burgundy (palette B): primary actions, sidebar, chat */
   --color-burgundy-50: #fbf2f4;
   --color-burgundy-100: #f6e3e8;
-  --color-burgundy-200: #eec9d3;
-  --color-burgundy-300: #e0a0b1;
-  --color-burgundy-400: #cc6d88;
-  --color-burgundy-500: #b54565;
-  --color-burgundy-600: #9a2c4c;
-  --color-burgundy-700: #80213e;
-  --color-burgundy-800: #6b1d36;
-  --color-burgundy-900: #5b1b31;
-  --color-burgundy-950: #330a18;
+  --color-burgundy-200: #eba3b3;
+  --color-burgundy-300: #e0889e;
+  --color-burgundy-400: #c9506f;
+  --color-burgundy-500: #a8304f;
+  --color-burgundy-600: #9a2444;
+  --color-burgundy-700: #8c1d3a;
+  --color-burgundy-800: #721530;
+  --color-burgundy-900: #5a1026;
+  --color-burgundy-950: #2e0713;
+
+  /* Neutrals with a plum cast (palette B) */
+  --color-ink: #1d1820;
+  --color-muted: #625a66;
+  --color-line: #e5dfe6;
+  --color-surface: #f8f6f8;
+  --color-canvas: #f3eff3;
 
   /* Emerald: success, online */
   --color-emerald-50: #ecfdf5;
+  --color-emerald-400: #34d399;
   --color-emerald-100: #d1fae5;
   --color-emerald-500: #10b981;
   --color-emerald-600: #059669;
@@ -49,8 +57,12 @@
   --color-primary-hover: var(--color-burgundy-800);
   --color-primary-foreground: #ffffff;
   --color-sidebar: var(--color-burgundy-900);
+  --color-avatar: var(--color-burgundy-200);
+  --color-avatar-foreground: var(--color-burgundy-950);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --color-success: var(--color-emerald-600);
-  --color-online: var(--color-emerald-500);
+  --color-online: var(--color-emerald-400);
   --color-tag: var(--color-plum-100);
   --color-tag-foreground: var(--color-plum-800);
   --color-danger: var(--color-red-600);

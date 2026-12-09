@@ -84,7 +84,8 @@ async def test_widget_chat_json_and_handoff(client: AsyncClient) -> None:
     history = (
         await client.get(f"/api/widget/conversations/{convo_id}/messages", headers=headers2)
     ).json()
-    assert [m["role"] for m in history["messages"]][:2] == ["user", "assistant"]
+    roles = [m["role"] for m in history["messages"]]
+    assert roles[:2] == ["user", "assistant"] and "system" not in roles
 
 
 async def test_widget_chat_streams_sse(client: AsyncClient) -> None:

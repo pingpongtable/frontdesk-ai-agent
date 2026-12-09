@@ -1,6 +1,7 @@
 """Builds chat models: OpenRouter models in live mode, a deterministic local stand-in offline."""
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -77,6 +78,7 @@ def offline_reply(messages: list[ModelMessage], info: AgentInfo) -> ModelRespons
     if found:
         first = found[0]
         snippet = str(first.get("content") or first.get("description") or first.get("name"))
+        snippet = re.sub(r"^#+\s.*\n+", "", snippet).strip()  # drop a leading markdown heading
         text = f"Here's what I found: {snippet[:400]}"
         ids = [str(x["id"]) for x in found[:2] if "id" in x and "content" in x]
         output = {"text": text, "source_ids": ids, "sure": True}
