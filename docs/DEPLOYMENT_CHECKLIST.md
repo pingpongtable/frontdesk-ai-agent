@@ -11,40 +11,48 @@ Items marked ⚠ block launch; the rest can follow soon after.
       OpenRouter account, or we use the small-LLM fallback.
 - [ ] Decide whether model providers may process Singapore patients' chats overseas (see §5)
       and, if needed, pick providers/regions with zero-data-retention.
-- [ ] **GitHub repository** (public, since it's open source) so CI runs; I'll push only when you say.
+- [ ] **GitHub repository** (public, since it's open source) so CI runs and Dokploy can deploy; I'll push only when you say.
 - [ ] Install **Docker Desktop** on the dev machine (needed for Postgres/Redis locally).
 
-## 2. Hosting (pick one path)
-- [ ] ⚠ **Where it runs.** Simplest: one VPS (e.g. 2 vCPU / 4 GB) with Docker Compose. Or managed:
-      container host (Render / Fly.io / Railway / AWS ECS) + managed services below.
-      Prefer a Singapore region for data residency and latency.
-- [ ] ⚠ **PostgreSQL 16 with pgvector** (managed: Supabase, Neon, AWS RDS, DigitalOcean) with
-      automatic daily backups and point-in-time restore.
-- [ ] ⚠ **Redis** (managed, e.g. Upstash / ElastiCache, or the compose container).
-- [ ] Object storage for uploaded KB files (S3 / R2 / Spaces) — needed once file upload ships.
-- [ ] Container registry (GitHub Container Registry is free with the repo).
+## 2. Hosting (decided)
+Backend (FastAPI API + workers), PostgreSQL 16 + pgvector and Redis run as Docker containers on
+**one Oracle Cloud Always Free Ampere A1 VM** (Ubuntu, 2 OCPU / 12 GB, Arm), managed by
+**Dokploy** (deploys from GitHub, HTTPS, logs). The admin web and chat widget are static Vite
+builds on **Cloudflare Pages**. DNS is on **Cloudflare**; **R2** holds knowledge-base files and
+off-VM database backups.
+
+- [ ] ⚠ **Oracle Cloud account** (card needed for verification). Choose the **home region**
+      carefully — it **cannot be changed** later (Singapore is preferred for latency/PDPA).
+- [ ] ⚠ Create the **Ampere A1 VM** (Ubuntu, 2 OCPU / 12 GB). Arm capacity is often short in
+      the home region: retry later, try another availability domain, or upgrade the account to
+      Pay As You Go (still free within Always Free limits) to get capacity.
+- [ ] ⚠ Keep the VM from being **reclaimed as idle**: Oracle may reclaim Always Free VMs idle
+      for 7 days (CPU p95, network and memory all under 20%). Pay As You Go accounts are exempt;
+      otherwise keep real usage or a scheduled job on it.
+- [ ] ⚠ Open ports 80/443 in the VCN security list and the VM firewall; SSH key access only.
+- [ ] ⚠ Install **Dokploy** on the VM and connect it to the GitHub repo.
+- [ ] ⚠ **Cloudflare account** with the domain's DNS; **Cloudflare Pages** projects for admin
+      and widget; **R2** bucket(s) and an API token for KB files and backups.
+- [ ] Nightly `pg_dump` to R2 and one restore test (see §6).
+- [ ] Images build for **arm64** (CI/Dokploy handles this; noted so nobody pushes amd64-only).
 
 ## 3. Domains and email
-- [ ] ⚠ **Domain/subdomains**, e.g. `admin.<domain>` (staff console), `chat.<domain>` (widget),
-      `api.<domain>`; DNS access to add records; TLS certificates (automatic with Caddy/host).
-- [ ] ⚠ Access to the **hospital website** (CMS or developer) to paste the widget embed snippet.
-- [ ] **Transactional email** provider (Postmark / SendGrid / SES) + verified sender domain
-      (SPF, DKIM) — for staff invites, password reset, booking confirmations.
-- [ ] Optional: **SMS / WhatsApp** provider (e.g. Twilio, WhatsApp Business) for reminders.
+- [ ] ⚠ A **domain on Cloudflare** with subdomains: `api.` → VM (Dokploy), `admin.` and
+      `chat.` → Cloudflare Pages.
+- [ ] A page to embed the widget on — for the demo, a simple fictional hospital landing page
+      (can live on Cloudflare Pages too).
+- [ ] **Transactional email** (e.g. Resend / Postmark free tier) with a verified sender domain
+      (SPF, DKIM) — for staff invites, password reset and booking confirmations.
+- [ ] Optional: SMS / WhatsApp sandbox for reminder demos.
 
-## 4. Business content (the bot is only as good as this)
-- [ ] ⚠ Real **packages and add-ons**: names, what's included, prices (SGD, GST), duration,
-      preparation instructions, who it's for.
-- [ ] ⚠ **Clinics, doctors** (specialty, languages), **weekly schedules**, slot length and
-      capacity, holidays/closures.
-- [ ] ⚠ **Knowledge-base documents**: FAQs, payment (card, PayNow, corporate, MediSave rules
-      you actually support), insurance, international patients, directions, cancellation policy.
-      Have them **reviewed by a clinician / compliance** before upload.
-- [ ] ⚠ **Bot persona**: name, avatar/icon, tone, greeting, the 3 starter questions.
-- [ ] **Escalation routing**: who handles handoffs and complaints (billing, international desk,
-      nurses), working hours, and the out-of-hours message.
-- [ ] **Staff list** with roles (owner / admin / agent).
-- [ ] Brand assets: logo (SVG), exact colours if they differ from palette B.
+## 4. Demo content (fictional Prominence Hospital)
+This is a demo/portfolio project, so the content is the fictional seed data in `evals/seed/`.
+- [ ] ⚠ **Review the fictional demo data**: packages, add-ons and SGD prices, clinics, doctors
+      and languages, schedules, staff, sample customers and chats.
+- [ ] ⚠ Review the **knowledge-base FAQs** (MediSave, MediShield Life, Integrated Shield, CHAS,
+      international patients) — keep them clearly marked as simplified demo summaries.
+- [ ] Bot persona (Mira): name, icon, tone, greeting and starter questions — OK as designed?
+- [ ] Make the "fictional demo" notice visible on the widget page and admin sign-in.
 
 ## 5. Legal, privacy and safety (Singapore)
 - [ ] ⚠ **PDPA**: privacy notice text and link for the widget consent screen; purpose of
@@ -59,9 +67,9 @@ Items marked ⚠ block launch; the rest can follow soon after.
       lead time of weeks), **payment** gateway (Stripe / PayNow via provider) if booking takes payment.
 
 ## 6. Operations
-- [ ] Error monitoring (Sentry) and uptime check (e.g. Better Stack / UptimeRobot).
+- [ ] Error monitoring (Sentry free tier) and an uptime check (e.g. UptimeRobot) on `api.`.
 - [ ] Who is on call, and the support process when the bot or booking is down.
-- [ ] Backup restore test done once before launch.
+- [ ] Nightly database backup to R2, and one restore test before launch.
 - [ ] Monthly token **budget** per workspace and an alert threshold.
 
 ## 7. Acceptance before launch
@@ -76,4 +84,5 @@ Items marked ⚠ block launch; the rest can follow soon after.
 Core chat loop (triage, knowledge answers with citations, bookings with slot holds, complaints
 and handoff, medical-advice guardrail, 5 languages), the endpoints the seed data needs, and the
 chat widget per the design. Next after that: admin inbox/takeover, KB management, schedules,
-usage dashboard, follow-up sending, then deployment config (Docker images, Caddy, CI deploy).
+usage dashboard, follow-up sending, then deployment config (arm64 images, Dokploy compose,
+Cloudflare Pages builds, R2 backups).
