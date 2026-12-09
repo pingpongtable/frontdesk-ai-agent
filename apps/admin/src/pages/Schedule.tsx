@@ -211,6 +211,14 @@ export function ScheduleView() {
   });
   const removeBlock = useMutation({ mutationFn: (id: string) => api.del(`/api/closures/${id}`), onSuccess: refresh });
   const generate = useMutation({ mutationFn: () => api.post<{ created: number }>("/api/slots/generate", { days: 28 }), onSuccess: refresh });
+  const [clinic, setClinic] = useState({ name: "", address: "", timezone: "Asia/Singapore" });
+  const addClinic = useMutation({
+    mutationFn: () => api.post("/api/clinics", { ...clinic, address: clinic.address || null }),
+    onSuccess: () => {
+      setClinic({ name: "", address: "", timezone: clinic.timezone });
+      refresh();
+    },
+  });
   const [doctor, setDoctor] = useState({ clinic_id: "", name: "", specialty: "", languages: "en" });
   const addDoctor = useMutation({
     mutationFn: () => api.post("/api/doctors", { ...doctor, languages: doctor.languages.split(",").map((l) => l.trim()).filter(Boolean) }),
@@ -240,10 +248,24 @@ export function ScheduleView() {
       <div className="flex flex-col gap-6">
         <WeekGrid doctors={doctors.data ?? []} />
 
-        <Panel title="Opening hours">
+        <Panel title="Clinics and opening hours">
           <div className="flex flex-col gap-3">
             {clinics.data?.map((c) => <ClinicHours key={c.id} clinic={c} editable={editable} />)}
+            {clinics.data?.length === 0 && <Empty>No clinics yet.</Empty>}
           </div>
+          {editable && (
+            <div className="mt-4 grid items-end gap-3 md:grid-cols-4">
+              <TextInput label="Clinic name" value={clinic.name} onChange={(e) => setClinic({ ...clinic, name: e.target.value })} />
+              <TextInput label="Address" value={clinic.address} onChange={(e) => setClinic({ ...clinic, address: e.target.value })} />
+              <TextInput label="Time zone" value={clinic.timezone} onChange={(e) => setClinic({ ...clinic, timezone: e.target.value })} />
+              <Button onClick={() => addClinic.mutate()} disabled={!clinic.name || addClinic.isPending}>
+                Add clinic
+              </Button>
+              <div className="md:col-span-4">
+                <ErrorNote error={addClinic.error} />
+              </div>
+            </div>
+          )}
         </Panel>
 
         <Panel title="Doctor schedules" actions={<span className="text-xs text-muted">Changes apply to slots generated from now on.</span>}>

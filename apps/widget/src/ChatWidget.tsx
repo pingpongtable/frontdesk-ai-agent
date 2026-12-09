@@ -70,20 +70,26 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
     };
   }, [api, openChat]);
 
-  // While a person is handling the chat, poll for their replies.
+  // Poll for messages from staff: they can take over at any time, not only after the
+  // customer asks for a person. Paused while the bot's own reply is on its way.
+  const busyRef = useRef(false);
+  busyRef.current = waiting || streaming !== null;
   useEffect(() => {
-    if (status !== "handed_off" || !conversationId) return;
+    if (phase !== "chat" || !conversationId || status === "closed") return;
+    const every = status === "handed_off" ? POLL_MS : POLL_MS * 2;
     const timer = setInterval(async () => {
+      if (busyRef.current) return;
       try {
         const latest = await api.messages(conversationId);
-        setMessages(latest.messages);
+        if (busyRef.current) return;
+        setMessages((current) => (latest.messages.length >= current.filter((m) => !m.id.startsWith("local-")).length ? latest.messages : current));
         setStatus(latest.status);
       } catch {
         /* keep polling */
       }
-    }, POLL_MS);
+    }, every);
     return () => clearInterval(timer);
-  }, [api, conversationId, status]);
+  }, [api, conversationId, status, phase]);
 
   useEffect(() => {
     listRef.current?.lastElementChild?.scrollIntoView?.({ block: "end" });

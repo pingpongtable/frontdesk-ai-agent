@@ -6,10 +6,22 @@ explains products and prices, and books, reschedules or cancels **appointments**
 the **admin** app to watch the inbox, take over conversations, manage the catalogue,
 schedules and knowledge base, tune the bot, and track token usage and cost.
 
-> Status: the core chat loop works end to end (triage, knowledge answers with sources,
-> bookings with slot holds, complaints and handoff, guardrails, 5 languages) and the chat
-> widget follows the design. The admin app is still placeholders. See
-> [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) for what's needed to go live.
+> Status: the chat loop, the chat widget (in 5 languages) and the staff admin work end to
+> end against the API. Not built yet: sending follow-up messages (email/SMS), Singpass,
+> payments, web search. See [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md)
+> for what's needed to go live.
+
+## Admin
+
+Staff sign in with a role (owner, admin, agent). Sections: **Inbox** (live and past chats,
+filters, sources behind every answer, take over / hand back), **Appointments** (list, staff
+booking, reschedule, cancel, completed / no-show, booked in chat or by staff),
+**Schedule** (week capacity grid, clinics and opening hours, doctors, weekly hours,
+holidays and leave, slot generation), **Packages** and add-ons, **Tickets**,
+**Follow-ups**, **Patients** (tags, notes, history, PDPA erasure), **Knowledge base**
+(files, images, text, URLs, indexing status, test a question), **Usage** (tokens and cost
+by day, model and conversation, budget and alerts), **Models & budget**, **Chat widget**
+settings, and **Team & account**. Agents only see the day-to-day sections.
 
 ## How a chat turn works
 
@@ -97,10 +109,13 @@ Or run the whole backend in Docker: `docker compose -f infra/docker-compose.yml 
 make test        # pytest (api) + vitest (admin, widget)
 make lint        # ruff + eslint
 make typecheck   # mypy + tsc
-pnpm e2e         # Playwright (start the apps first; `pnpm exec playwright install chromium` once)
+pnpm e2e         # Playwright: starts the API (offline, fresh SQLite) and both apps itself
+                 # (install the browser once: pnpm exec playwright install chromium)
 ```
 
-The API tests need no database or key: they run on SQLite with scripted or offline models.
+The end-to-end suite (`e2e/`) covers sign-in, a knowledge-base entry that the bot then
+answers from, creating a package and slots and booking it in the chat, and taking over a
+chat. The API tests need no database or key: they run on SQLite with scripted or offline models.
 Postgres-only tests (pgvector search, concurrent booking) are marked `postgres` and run when
 `TEST_POSTGRES_URL` points at an empty database. CI (`.github/workflows/ci.yml`) runs all of
 the above plus an offline render of the Alembic migration.
