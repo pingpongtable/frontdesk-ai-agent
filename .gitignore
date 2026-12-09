@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Local uploads and databases
+apps/api/data/
+*.db
+
 # Python
 __pycache__/
 *.py[cod]

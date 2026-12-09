@@ -25,6 +25,7 @@ def _env(
         return
     monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}")
     monkeypatch.setenv("MODEL_MODE", "offline")
+    monkeypatch.setenv("UPLOAD_DIR", (tmp_path / "uploads").as_posix())
     monkeypatch.setenv("JWT_SECRET", "test-secret-not-for-production-use-0123456789")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     get_settings.cache_clear()
