@@ -20,6 +20,7 @@ from app.models import (
     Appointment,
     AppointmentStatus,
     Clinic,
+    Closure,
     Doctor,
     FollowUp,
     FollowUpType,
@@ -75,6 +76,32 @@ async def expire_holds(session: AsyncSession) -> int:
     return len(expired)
 
 
+async def remove_open_slots(
+    session: AsyncSession, closure: Closure, timezone: str
+) -> tuple[int, int]:
+    """Delete empty slots inside a new closure. Returns (removed, kept because booked)."""
+    tz = ZoneInfo(timezone)
+    start = datetime.combine(closure.start_date, time(), tz)
+    end = datetime.combine(closure.end_date + timedelta(days=1), time(), tz)
+    query = (
+        select(Slot, Doctor)
+        .join(Doctor, col(Slot.doctor_id) == col(Doctor.id))
+        .where(col(Slot.starts_at) >= start, col(Slot.starts_at) < end)
+    )
+    removed = kept = 0
+    for slot, doctor in (await session.exec(query)).all():
+        if closure.doctor_id not in (None, doctor.id):
+            continue
+        if closure.clinic_id not in (None, doctor.clinic_id):
+            continue
+        if slot.booked_count:
+            kept += 1
+        else:
+            await session.delete(slot)
+            removed += 1
+    return removed, kept
+
+
 async def generate_slots(session: AsyncSession, days: int, start: date | None = None) -> int:
     """Create slots from weekly schedules for the next ``days`` days (idempotent)."""
     start = start or now().date()
@@ -87,6 +114,16 @@ async def generate_slots(session: AsyncSession, days: int, start: date | None = 
             .where(Doctor.is_active, Clinic.is_active)
         )
     ).all()
+    closures = (await session.exec(select(Closure))).all()
+
+    def closed(day: date, doctor: Doctor) -> bool:
+        return any(
+            c.start_date <= day <= c.end_date
+            and (c.doctor_id in (None, doctor.id))
+            and (c.clinic_id in (None, doctor.clinic_id))
+            for c in closures
+        )
+
     existing = {
         (s.doctor_id, aware(s.starts_at))
         for s in (
@@ -104,6 +141,8 @@ async def generate_slots(session: AsyncSession, days: int, start: date | None = 
             if schedule.effective_from and day < schedule.effective_from:
                 continue
             if schedule.effective_to and day > schedule.effective_to:
+                continue
+            if closed(day, doctor):
                 continue
             cursor = datetime.combine(day, schedule.start_time, tz)
             end = datetime.combine(day, schedule.end_time, tz)

@@ -1,5 +1,7 @@
 packages:
   - ref: pkg_essential
+    eligibility: Adults 18 and over.
+    category: Health screening
     code: HS-ESS
     name: Essential Health Screening
     price: "188.00"
@@ -12,6 +14,8 @@ packages:
       Fast for 10 hours before your appointment (plain water is fine). Bring your NRIC or
       passport and any recent medical reports. Avoid strenuous exercise the day before.
   - ref: pkg_comprehensive
+    eligibility: Adults 18 and over.
+    category: Health screening
     code: HS-COMP
     name: Comprehensive Health Screening
     price: "488.00"
@@ -24,6 +28,8 @@ packages:
       Fast for 10 hours. For the abdominal ultrasound, do not eat fatty food the evening
       before. Wear comfortable two-piece clothing. Pregnant? Tell us before the X-ray.
   - ref: pkg_executive
+    eligibility: Adults 30 and over; not during pregnancy (CT scan).
+    category: Health screening
     code: HS-EXEC
     name: Executive Health Screening
     price: "1288.00"
@@ -35,6 +41,8 @@ packages:
     preparation: >-
       Fast for 10 hours. Bring sports shoes for the stress test. Avoid caffeine on the day.
   - ref: pkg_women
+    eligibility: Women 21 and over.
+    category: Health screening
     code: HS-WMN
     name: Women's Wellness Screening
     price: "568.00"
@@ -47,6 +55,8 @@ packages:
       Fast for 10 hours. Book 1-2 weeks after your period ends. Avoid vaginal creams for
       48 hours before the Pap smear.
   - ref: pkg_senior
+    eligibility: Adults 60 and over.
+    category: Health screening
     code: HS-SNR
     name: Senior Health Screening (60+)
     price: "398.00"
@@ -57,6 +67,8 @@ packages:
       screen. A family member is welcome to accompany you.
     preparation: Fast for 10 hours and bring a list of your current medications.
   - ref: pkg_pre_employment
+    eligibility: Anyone with an employer medical form.
+    category: Pre-employment
     code: HS-PEM
     name: Pre-Employment Medical Check
     price: "78.00"

@@ -4,11 +4,13 @@ clinics:
     address: 8 Example Medical Drive, Level 3, Singapore 300000
     phone: "+65 6000 1234"
     timezone: Asia/Singapore
+    opening_hours: {"0": ["07:30", "17:00"], "1": ["07:30", "17:00"], "2": ["07:30", "17:00"], "3": ["07:30", "17:00"], "4": ["07:30", "17:00"], "5": ["07:30", "12:30"], "6": null}
   - ref: clinic_east
     name: Prominence Medical Centre — East
     address: 21 Sample Avenue, #02-10, Singapore 400000
     phone: "+65 6000 5678"
     timezone: Asia/Singapore
+    opening_hours: {"0": ["08:00", "13:00"], "1": ["08:00", "13:00"], "2": ["08:00", "13:00"], "3": ["08:00", "13:00"], "4": ["08:00", "13:00"], "5": ["08:00", "13:00"], "6": null}
   - ref: clinic_closed
     name: Prominence Clinic — North (temporarily closed)
     timezone: Asia/Singapore
@@ -62,3 +64,9 @@ schedules:
   - { doctor: dr_lee, weekday: 0, start: "08:00", end: "12:00", slot_minutes: 20, capacity: 2 }
   - { doctor: dr_lee, weekday: 2, start: "08:00", end: "12:00", slot_minutes: 20, capacity: 2 }
   - { doctor: dr_lee, weekday: 5, start: "08:00", end: "11:00", slot_minutes: 20, capacity: 2 }
+
+# Blocked dates. day offsets are relative to the seed date so the demo always shows some.
+closures:
+  - { reason: "Dr Ong on leave", doctor: dr_ong, start_day_offset: 15, end_day_offset: 19 }
+  - { reason: "East clinic staff training", clinic: clinic_east, start_day_offset: 20, end_day_offset: 20 }
+  - { reason: "New Year's Day", start_date: "01-01", end_date: "01-01" }

@@ -55,6 +55,8 @@ class PackageIn(BaseModel):
     name: str
     description: str | None = None
     preparation: str | None = None
+    eligibility: str | None = None
+    category: str = "Health screening"
     price: Decimal
     currency: str = "SGD"
     duration_minutes: int | None = None
@@ -76,6 +78,7 @@ class ClinicIn(BaseModel):
     address: str | None = None
     phone: str | None = None
     timezone: str = "UTC"
+    opening_hours: dict[str, list[str] | None] = Field(default_factory=dict)
     is_active: bool = True
 
 
@@ -196,3 +199,97 @@ class ConfirmIn(BaseModel):
     name: str | None = None
     phone: str | None = None
     email: EmailStr | None = None
+
+
+class AccountPatch(BaseModel):
+    full_name: str | None = None
+    role: AccountRole | None = None
+    is_active: bool | None = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+class EndUserPatch(BaseModel):
+    name: str | None = None
+    email: EmailStr | None = None
+    phone: str | None = None
+    country: str | None = None
+    locale: str | None = None
+    tags: list[str] | None = None
+    notes: str | None = None
+
+
+class AgentConfigFull(AgentConfigIn):
+    alert_percent: int | None = Field(None, ge=1, le=100)
+    starters: list[str] | None = None
+    extra_instructions: str | None = None
+    allowed_domains: list[str] | None = None
+    handoff_confidence: float | None = Field(None, ge=0, le=1)
+
+
+class PackagePatch(BaseModel):
+    code: str | None = None
+    name: str | None = None
+    description: str | None = None
+    preparation: str | None = None
+    eligibility: str | None = None
+    category: str | None = None
+    price: Decimal | None = None
+    currency: str | None = None
+    duration_minutes: int | None = None
+    is_active: bool | None = None
+
+
+class AddOnPatch(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    price: Decimal | None = None
+    package_id: uuid.UUID | None = None
+    is_active: bool | None = None
+
+
+class ClinicPatch(BaseModel):
+    name: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    opening_hours: dict[str, list[str] | None] | None = None
+    is_active: bool | None = None
+
+
+class DoctorPatch(BaseModel):
+    name: str | None = None
+    specialty: str | None = None
+    languages: list[str] | None = None
+    is_active: bool | None = None
+
+
+class SchedulePatch(BaseModel):
+    weekday: int | None = Field(None, ge=0, le=6)
+    start_time: time | None = None
+    end_time: time | None = None
+    slot_minutes: int | None = Field(None, ge=5, le=480)
+    capacity_per_slot: int | None = Field(None, ge=1)
+
+
+class ClosureIn(BaseModel):
+    start_date: date
+    end_date: date
+    reason: str = Field(min_length=1, max_length=200)
+    clinic_id: uuid.UUID | None = None
+    doctor_id: uuid.UUID | None = None
+
+
+class KbUrlIn(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    title: str | None = None
+
+
+class KbTestIn(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+
+
+class UsageImportIn(BaseModel):
+    rules: dict[str, Any]

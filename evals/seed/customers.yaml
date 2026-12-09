@@ -1,11 +1,11 @@
 customers:
-  - { ref: cu_jason, name: Jason Tan, email: jason.tan@example.com, phone: "+65 9000 0001", locale: en }
-  - { ref: cu_wang, name: 王丽华 (Wang Lihua), email: wang.lihua@example.com, phone: "+65 9000 0002", locale: zh }
-  - { ref: cu_farah, name: Farah binte Ismail, email: farah.ismail@example.com, phone: "+65 9000 0003", locale: ms }
-  - { ref: cu_lakshmi, name: Lakshmi Subramaniam, email: lakshmi.s@example.com, phone: "+65 9000 0004", locale: ta }
-  - { ref: cu_dewi, name: Dewi Lestari, email: dewi.lestari@example.co.id, phone: "+62 811 0000 0005", locale: id, attributes: { country: Indonesia, international: true } }
-  - { ref: cu_michael, name: Michael Brown, email: m.brown@example.com, phone: "+65 9000 0006", locale: en }
-  - { ref: cu_aminah, name: Aminah Yusof, email: aminah.y@example.com, phone: "+65 9000 0007", locale: ms }
-  - { ref: cu_chen, name: Chen Jun, email: chen.jun@example.com, phone: "+65 9000 0008", locale: zh }
-  - { ref: cu_ravi, name: Ravi Menon, email: ravi.menon@example.com, phone: "+65 9000 0009", locale: en }
+  - { ref: cu_jason, name: Jason Tan, email: jason.tan@example.com, phone: "+65 9000 0001", locale: en, country: Singapore, tags: [Returning] }
+  - { ref: cu_wang, name: 王丽华 (Wang Lihua), email: wang.lihua@example.com, phone: "+65 9000 0002", locale: zh, country: Singapore, tags: [Returning] }
+  - { ref: cu_farah, name: Farah binte Ismail, email: farah.ismail@example.com, phone: "+65 9000 0003", locale: ms, country: Singapore }
+  - { ref: cu_lakshmi, name: Lakshmi Subramaniam, email: lakshmi.s@example.com, phone: "+65 9000 0004", locale: ta, country: Singapore, tags: [Senior] }
+  - { ref: cu_dewi, name: Dewi Lestari, email: dewi.lestari@example.co.id, phone: "+62 811 0000 0005", locale: id, attributes: { country: Indonesia, international: true }, country: Indonesia, tags: [International] }
+  - { ref: cu_michael, name: Michael Brown, email: m.brown@example.com, phone: "+65 9000 0006", locale: en, country: Singapore, tags: [Open ticket] }
+  - { ref: cu_aminah, name: Aminah Yusof, email: aminah.y@example.com, phone: "+65 9000 0007", locale: ms, country: Malaysia, tags: [Corporate plan] }
+  - { ref: cu_chen, name: Chen Jun, email: chen.jun@example.com, phone: "+65 9000 0008", locale: zh, country: Singapore }
+  - { ref: cu_ravi, name: Ravi Menon, email: ravi.menon@example.com, phone: "+65 9000 0009", locale: en, country: Singapore, tags: [Corporate plan] }
   - { ref: cu_anon, locale: en }  # anonymous visitor who never left details

@@ -103,5 +103,30 @@ def test_initial_migration_creates_every_table() -> None:
 
     migrations = Path(__file__).resolve().parents[1] / "alembic" / "versions"
     source = "\n".join(p.read_text(encoding="utf-8") for p in migrations.glob("*.py"))
-    created = set(re.findall(r"op\.create_table\(\s*'(\w+)'", source))
+    created = set(re.findall(r"op\.create_table\(\s*['\"](\w+)['\"]", source))
     assert created == set(SQLModel.metadata.tables)
+
+
+def test_migrations_run_up_and_down(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Alembic upgrade -> downgrade -> upgrade on SQLite, then the schema matches the models."""
+    from pathlib import Path
+
+    from alembic.config import Config
+    from sqlalchemy import create_engine, inspect
+
+    from alembic import command
+    from app.config import get_settings
+
+    db = (tmp_path / "migrate.db").as_posix()
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db}")
+    get_settings.cache_clear()
+    cfg = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    inspector = inspect(create_engine(f"sqlite:///{db}"))
+    tables = set(inspector.get_table_names()) - {"alembic_version"}
+    assert tables == set(SQLModel.metadata.tables)
+    for name, table in SQLModel.metadata.tables.items():
+        columns = {c["name"] for c in inspector.get_columns(name)}
+        assert columns == {c.name for c in table.columns}, name

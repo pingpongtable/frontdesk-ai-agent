@@ -38,6 +38,9 @@ class TurnContext:
     ticket: Ticket | None = None
     handoff: bool = False
     usage_events: list[UsageEvent] = field(default_factory=list)
+    # A dry run from the admin "test a question" screen: nothing is tied to a conversation.
+    dry_run: bool = False
+    grounding_confidence: float | None = None
 
     @property
     def language_name(self) -> str:
@@ -50,7 +53,7 @@ class TurnContext:
             self.workspace.id,
             kind,
             call,
-            conversation_id=self.conversation.id,
+            conversation_id=None if self.dry_run else self.conversation.id,
         )
         self.usage_events.append(event)
 

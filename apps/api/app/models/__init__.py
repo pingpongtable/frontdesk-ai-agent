@@ -15,7 +15,15 @@ from app.models.enums import (
     TicketStatus,
 )
 from app.models.knowledge import KbChunk, KbDocument
-from app.models.scheduling import Appointment, Clinic, Doctor, Schedule, Slot, SlotHold
+from app.models.scheduling import (
+    Appointment,
+    Clinic,
+    Closure,
+    Doctor,
+    Schedule,
+    Slot,
+    SlotHold,
+)
 from app.models.support import FollowUp, Ticket
 from app.models.usage import UsageEvent
 from app.models.workspace import Account, AgentConfig, Workspace
@@ -28,6 +36,7 @@ __all__ = [
     "Appointment",
     "AppointmentStatus",
     "Clinic",
+    "Closure",
     "Conversation",
     "ConversationStatus",
     "Doctor",

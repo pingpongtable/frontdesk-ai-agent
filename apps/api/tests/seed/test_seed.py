@@ -41,7 +41,8 @@ def test_01_workspace_and_owner(api: SeedApi, ctx: SeedContext, staff_password: 
 
 def test_02_agent_config(api: SeedApi, ctx: SeedContext) -> None:
     ctx.require("owner")
-    api.put("/api/agent-config", load("workspace")["agent_config"])
+    saved = api.put("/api/agent-config", load("workspace")["agent_config"])
+    assert saved["starters"] and saved["primary_model"]
 
 
 def test_03_staff_accounts(api: SeedApi, ctx: SeedContext, staff_password: str) -> None:
@@ -86,6 +87,23 @@ def test_05_clinics_doctors_schedules(api: SeedApi, ctx: SeedContext) -> None:
         api.post("/api/schedules", body)
     # Four weeks ahead, plus three weeks back so past appointments have real slots.
     api.post("/api/slots/generate", {"days": 28, "days_back": 21})
+    today = date.today()
+    for c in data.get("closures", []):
+        if "start_date" in c:  # a fixed month-day, e.g. New Year's Day: the next one
+            month, day = map(int, c["start_date"].split("-"))
+            start = date(today.year, month, day)
+            if start < today:
+                start = date(today.year + 1, month, day)
+            end = start
+        else:
+            start = today + timedelta(days=c["start_day_offset"])
+            end = today + timedelta(days=c["end_day_offset"])
+        body = {"start_date": start.isoformat(), "end_date": end.isoformat(), "reason": c["reason"]}
+        if "doctor" in c:
+            body["doctor_id"] = ctx.require(c["doctor"])[0]
+        if "clinic" in c:
+            body["clinic_id"] = ctx.require(c["clinic"])[0]
+        api.post("/api/closures", body)
 
 
 def test_06_knowledge_base(api: SeedApi, ctx: SeedContext) -> None:
@@ -102,6 +120,12 @@ def test_07_customers_chat(api: SeedApi, ctx: SeedContext) -> None:
         session = api.post("/api/widget/sessions", {"anonymous_id": cust["ref"], **_strip(cust)})
         ctx.ids[cust["ref"]] = session["end_user_id"]
         tokens[cust["ref"]] = session["token"]
+        # Staff add what the widget doesn't collect: country and tags.
+        if ctx.token and (cust.get("tags") or cust.get("country")):
+            api.patch(
+                f"/api/end-users/{session['end_user_id']}",
+                {"tags": cust.get("tags", []), "country": cust.get("country")},
+            )
     for conv in load("conversations")["conversations"]:
         headers = {"Authorization": f"Bearer {tokens[conv['customer']]}"}
         api.request(
@@ -184,10 +208,10 @@ def test_10_tickets_and_follow_ups(api: SeedApi, ctx: SeedContext) -> None:
 
 
 def test_11_usage_history(api: SeedApi, ctx: SeedContext) -> None:
+    """Synthetic history so the usage page has weeks of data (owner-only, never in
+    production). Real usage from test_07's chats is recorded alongside it."""
     ctx.require("owner")
-    # TODO: POST /api/usage/import — admin-only import of synthetic usage events built from
-    # evals/seed/usage.yaml. Real usage is already recorded by test_07's chats.
-    api.post("/api/usage/import", {"rules": load("usage")["history"]})
+    assert api.post("/api/usage/import", {"rules": load("usage")["history"]})["imported"] > 1000
 
 
 def _strip(item: dict, *extra: str) -> dict:
@@ -209,9 +233,14 @@ def test_12_demo_data_is_in_place(api: SeedApi, ctx: SeedContext) -> None:
     ctx.require("owner")
     statuses = {a["status"] for a in api.get("/api/appointments")}
     assert statuses == {"pending", "confirmed", "rescheduled", "cancelled", "completed", "no-show"}
-    convos = api.get("/api/conversations")
-    assert len(convos) >= len(load("conversations")["conversations"])
-    assert {c["status"] for c in convos} >= {"open", "closed"}
+    counts = api.get("/api/conversations")["counts"]
+    assert counts["all"] + counts["closed"] >= len(load("conversations")["conversations"])
+    assert counts["bot"] >= 1 and counts["closed"] >= 1
     assert len(api.get("/api/tickets")) >= len(load("tickets")["tickets"])
-    assert {d["status"] for d in api.get("/api/kb/documents")} == {"ready"}
+    assert {d["status"] for d in api.get("/api/kb/documents")["items"]} == {"ready"}
     assert len(api.get("/api/follow-ups")) >= len(load("tickets")["follow_ups"])
+    usage = api.get("/api/usage/summary", days=30)
+    assert sum(d["primary"] + d["fallback"] for d in usage["by_day"]) > 0
+    assert len(api.get("/api/closures")) == len(load("clinics")["closures"])
+    vips = api.get("/api/end-users", tag="International")["items"]
+    assert [u["name"] for u in vips] == ["Dewi Lestari"]

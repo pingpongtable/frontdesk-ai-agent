@@ -54,6 +54,9 @@ class Settings(BaseSettings):
         default_factory=lambda: dict(DEFAULT_MODEL_PRICES)
     )
 
+    vision_model: str = "anthropic/claude-haiku-4.5"
+    upload_dir: str = "./data/uploads"
+
     hold_minutes: int = 10
     kb_top_k: int = 5
     kb_chunk_chars: int = 1200

@@ -64,7 +64,7 @@ async def widget_config(ws: WorkspaceDep, session: SessionDep) -> dict[str, Any]
         "icon": config.icon_url if config else None,
         "greeting": config.greeting if config else "Hi! How can I help you today?",
         "languages": LANGUAGES,
-        "starters": STARTERS,
+        "starters": (config.starters if config and config.starters else STARTERS),
         "emergency_number": "995",
     }
 

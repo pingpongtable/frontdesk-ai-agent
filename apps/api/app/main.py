@@ -9,7 +9,17 @@ from app.agent.pipeline import build_engine
 from app.cache import close_redis
 from app.config import get_settings
 from app.db import dispose_engine
-from app.routers import admin_ops, admin_setup, auth, health, widget
+from app.routers import (
+    admin_inbox,
+    admin_kb,
+    admin_ops,
+    admin_people,
+    admin_setup,
+    admin_usage,
+    auth,
+    health,
+    widget,
+)
 
 
 @asynccontextmanager
@@ -30,7 +40,17 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for module in (health, auth, admin_setup, admin_ops, widget):
+    for module in (
+        health,
+        auth,
+        admin_setup,
+        admin_ops,
+        admin_people,
+        admin_inbox,
+        admin_kb,
+        admin_usage,
+        widget,
+    ):
         app.include_router(module.router)
     return app
 

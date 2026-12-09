@@ -126,5 +126,6 @@ def downgrade() -> None:
     op.drop_column("messages", "intent")
     op.drop_column("messages", "cards")
     op.drop_column("end_users", "consented_at")
-    for name in ENUM_TYPES:
-        op.execute(f"DROP TYPE IF EXISTS {name}")
+    if op.get_bind().dialect.name == "postgresql":
+        for name in ENUM_TYPES:
+            op.execute(f"DROP TYPE IF EXISTS {name}")

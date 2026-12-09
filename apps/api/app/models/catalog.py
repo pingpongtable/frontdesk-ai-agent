@@ -18,6 +18,8 @@ class Package(SQLModel, table=True):
     name: str = Field(max_length=200)
     description: str | None = Field(default=None, sa_type=Text)
     preparation: str | None = Field(default=None, sa_type=Text)
+    eligibility: str | None = Field(default=None, sa_type=Text)
+    category: str = Field(default="Health screening", max_length=80)
     price: Decimal = Field(sa_type=Numeric(12, 2))
     currency: str = Field(default="SGD", max_length=3)
     duration_minutes: int | None = None

@@ -23,6 +23,10 @@ class KbDocument(SQLModel, table=True):
         default=DocumentStatus.pending, sa_type=pg_enum(DocumentStatus, "document_status")
     )
     error: str | None = Field(default=None, sa_type=Text)
+    content: str | None = Field(default=None, sa_type=Text)  # extracted text, for re-ingest
+    file_name: str | None = Field(default=None, max_length=300)
+    mime_type: str | None = Field(default=None, max_length=100)
+    size_bytes: int | None = None
     created_at: datetime = created_at_field()
     updated_at: datetime = created_at_field()
 

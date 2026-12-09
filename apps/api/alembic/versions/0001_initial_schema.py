@@ -26,8 +26,13 @@ ENUM_TYPES = (
 )
 
 
+def is_postgres() -> bool:
+    return op.get_bind().dialect.name == "postgresql"
+
+
 def upgrade() -> None:
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    if is_postgres():
+        op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     op.create_table('workspace',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('name', sqlmodel.sql.sqltypes.AutoString(length=200), nullable=False),
@@ -309,5 +314,6 @@ def downgrade() -> None:
     op.drop_table('accounts')
     op.drop_table('workspace')
 
-    for name in ENUM_TYPES:
-        op.execute(f"DROP TYPE IF EXISTS {name}")
+    if is_postgres():
+        for name in ENUM_TYPES:
+            op.execute(f"DROP TYPE IF EXISTS {name}")

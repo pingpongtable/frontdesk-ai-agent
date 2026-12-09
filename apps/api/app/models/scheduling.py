@@ -17,6 +17,8 @@ class Clinic(SQLModel, table=True):
     address: str | None = Field(default=None, max_length=500)
     phone: str | None = Field(default=None, max_length=50)
     timezone: str = Field(default="UTC", max_length=64)
+    # {"0": ["07:30", "17:00"], ..., "6": null}: weekday -> opening and closing time.
+    opening_hours: dict[str, list[str] | None] = Field(default_factory=dict, sa_type=JSON)
     is_active: bool = True
 
 
@@ -83,6 +85,9 @@ class Appointment(SQLModel, table=True):
         default=None, foreign_key="conversations.id", ondelete="SET NULL"
     )
     add_on_ids: list[str] = Field(default_factory=list, sa_type=JSON)
+    created_by_account_id: uuid.UUID | None = Field(
+        default=None, foreign_key="accounts.id", ondelete="SET NULL"
+    )
     status: AppointmentStatus = Field(
         default=AppointmentStatus.pending,
         sa_type=pg_enum(AppointmentStatus, "appointment_status"),
@@ -118,4 +123,21 @@ class SlotHold(SQLModel, table=True):
     appointment_id: uuid.UUID | None = Field(
         default=None, foreign_key="appointments.id", ondelete="SET NULL"
     )
+    created_at: datetime = created_at_field()
+
+
+class Closure(SQLModel, table=True):
+    """Holiday, leave or blocked time: no slots are offered in it.
+
+    Applies to one doctor (leave), one clinic, or everything when both are null."""
+
+    __tablename__ = "closures"
+
+    id: uuid.UUID = id_field()
+    workspace_id: uuid.UUID = Field(foreign_key="workspace.id", ondelete="CASCADE", index=True)
+    clinic_id: uuid.UUID | None = Field(default=None, foreign_key="clinics.id", ondelete="CASCADE")
+    doctor_id: uuid.UUID | None = Field(default=None, foreign_key="doctors.id", ondelete="CASCADE")
+    start_date: date
+    end_date: date
+    reason: str = Field(max_length=200)
     created_at: datetime = created_at_field()

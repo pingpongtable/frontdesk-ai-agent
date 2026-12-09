@@ -19,3 +19,13 @@ agent_config:
     - openai/gpt-4o-mini
     - google/gemini-2.0-flash-001
   monthly_token_budget: 5000000
+  alert_percent: 80
+  starters:
+    - Book a health screening
+    - Compare packages
+    - Can I use MediSave?
+  extra_instructions: >-
+    Warm and calm. Never diagnose or interpret symptoms or results. For anything urgent,
+    tell people to call 995 or go to A&E.
+  allowed_domains: [prominence-hospital.example, moh.gov.sg]
+  handoff_confidence: 0.5

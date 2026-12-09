@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON
+from sqlalchemy import JSON, Text
 from sqlmodel import Field, SQLModel
 
 from app.models._base import created_at_field, id_field, pg_enum, tz_datetime_field
@@ -54,4 +54,10 @@ class AgentConfig(SQLModel, table=True):
     primary_model: str = Field(max_length=200)
     fallback_models: list[str] = Field(default_factory=list, sa_type=JSON)
     monthly_token_budget: int | None = None
+    alert_percent: int = 80
+    starters: list[str] = Field(default_factory=list, sa_type=JSON)
+    extra_instructions: str | None = Field(default=None, sa_type=Text)
+    allowed_domains: list[str] = Field(default_factory=list, sa_type=JSON)
+    # Below this classifier confidence an answer is treated as unsupported and handed off.
+    handoff_confidence: float = 0.5
     updated_at: datetime = created_at_field()

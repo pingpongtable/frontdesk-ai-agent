@@ -1,7 +1,7 @@
 """Admin endpoints for day-to-day work: appointments, tickets, follow-ups, inbox."""
 
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -12,28 +12,23 @@ from app.deps import AccountDep, SessionDep, WorkspaceDep
 from app.models import (
     Account,
     Appointment,
-    Conversation,
-    ConversationStatus,
     EndUser,
     FollowUp,
     FollowUpStatus,
     FollowUpType,
-    Message,
-    MessageRole,
     Ticket,
 )
-from app.routers.common import message_out, not_found
+from app.routers.common import not_found
 from app.routers.schemas import (
     AppointmentIn,
     AppointmentPatch,
-    AssignIn,
     FollowUpIn,
     RescheduleIn,
-    TextIn,
     TicketIn,
     TicketPatch,
 )
 from app.services import booking, tickets
+from app.services.appointments import appointment_rows
 
 router = APIRouter(prefix="/api", tags=["admin"])
 
@@ -47,17 +42,56 @@ def booking_error(exc: booking.BookingError) -> HTTPException:
 
 @router.get("/appointments")
 async def list_appointments(
-    _: AccountDep, session: SessionDep, status_filter: str | None = None
-) -> list[Appointment]:
-    query = select(Appointment).order_by(col(Appointment.created_at).desc())
-    if status_filter:
-        query = query.where(Appointment.status == status_filter)
-    return list((await session.exec(query)).all())
+    _: AccountDep,
+    ws: WorkspaceDep,
+    session: SessionDep,
+    status_filter: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    doctor_id: uuid.UUID | None = None,
+    q: str | None = None,
+) -> list[dict[str, Any]]:
+    """Appointments with customer, package, doctor and source. Dates are local (YYYY-MM-DD)."""
+    tz = ZoneInfo(ws.timezone)
+
+    def local(day: str | None, plus: int = 0) -> datetime | None:
+        if not day:
+            return None
+        return datetime.combine(date.fromisoformat(day) + timedelta(days=plus), time(), tz)
+
+    return await appointment_rows(
+        session,
+        status=status_filter,
+        date_from=local(date_from),
+        date_to=local(date_to, 1),
+        doctor_id=doctor_id,
+        q=q,
+    )
+
+
+@router.get("/appointments/summary")
+async def appointment_summary(
+    _: AccountDep, ws: WorkspaceDep, session: SessionDep
+) -> dict[str, int]:
+    tz = ZoneInfo(ws.timezone)
+    today = datetime.now(tz).date()
+    rows = await appointment_rows(session)
+    live = {"pending", "confirmed", "rescheduled"}
+    day = today.isoformat()
+    return {
+        "today": sum(r["local_date"] == day and r["status"] in live for r in rows),
+        "upcoming": sum(r["local_date"] >= day and r["status"] in live for r in rows),
+        "pending": sum(r["status"] == "pending" for r in rows),
+        "completed": sum(r["status"] == "completed" for r in rows),
+        "cancelled": sum(r["status"] == "cancelled" for r in rows),
+        "no_show": sum(r["status"] == "no-show" for r in rows),
+        "from_chat": sum(r["source"] == "chat" for r in rows),
+    }
 
 
 @router.post("/appointments", status_code=status.HTTP_201_CREATED)
 async def create_appointment(
-    body: AppointmentIn, _: AccountDep, session: SessionDep
+    body: AppointmentIn, me: AccountDep, session: SessionDep
 ) -> Appointment:
     """Staff booking. Past slots are allowed so history can be entered."""
     if await session.get(EndUser, body.end_user_id) is None:
@@ -75,6 +109,7 @@ async def create_appointment(
         )
     except booking.BookingError as exc:
         raise booking_error(exc) from exc
+    appt.created_by_account_id = me.id
     await session.commit()
     return appt
 
@@ -116,16 +151,25 @@ async def reschedule_appointment(
 
 
 @router.get("/tickets")
-async def list_tickets(_: AccountDep, ws: WorkspaceDep, session: SessionDep) -> list[Ticket]:
-    return list(
-        (
-            await session.exec(
-                select(Ticket)
-                .where(Ticket.workspace_id == ws.id)
-                .order_by(col(Ticket.number).desc())
-            )
-        ).all()
-    )
+async def list_tickets(
+    _: AccountDep, ws: WorkspaceDep, session: SessionDep
+) -> list[dict[str, Any]]:
+    users = {u.id: u for u in (await session.exec(select(EndUser))).all()}
+    staff = {a.id: a.full_name for a in (await session.exec(select(Account))).all()}
+    tickets = (
+        await session.exec(
+            select(Ticket).where(Ticket.workspace_id == ws.id).order_by(col(Ticket.number).desc())
+        )
+    ).all()
+    return [
+        {
+            **t.model_dump(mode="json"),
+            "reference": f"T-{t.number}",
+            "customer": users[t.end_user_id].name if t.end_user_id in users else None,
+            "assignee": staff.get(t.assignee_id) if t.assignee_id else None,
+        }
+        for t in tickets
+    ]
 
 
 @router.post("/tickets", status_code=status.HTTP_201_CREATED)
@@ -198,105 +242,3 @@ async def create_follow_up(
     session.add(follow_up)
     await session.commit()
     return follow_up
-
-
-# ------------------------------------------------------------ inbox
-
-
-@router.get("/conversations")
-async def list_conversations(
-    _: AccountDep, ws: WorkspaceDep, session: SessionDep, status_filter: str | None = None
-) -> list[dict[str, Any]]:
-    query = (
-        select(Conversation, EndUser)
-        .join(EndUser, col(Conversation.end_user_id) == col(EndUser.id))
-        .where(Conversation.workspace_id == ws.id)
-        .order_by(col(Conversation.updated_at).desc())
-        .limit(200)
-    )
-    if status_filter:
-        query = query.where(Conversation.status == status_filter)
-    return [
-        {**c.model_dump(), "end_user": {"id": str(u.id), "name": u.name, "locale": u.locale}}
-        for c, u in (await session.exec(query)).all()
-    ]
-
-
-async def _conversation(session: SessionDep, conversation_id: uuid.UUID) -> Conversation:
-    convo = await session.get(Conversation, conversation_id)
-    if convo is None:
-        raise not_found("Conversation")
-    return convo
-
-
-@router.get("/conversations/{conversation_id}/messages")
-async def conversation_messages(
-    conversation_id: uuid.UUID, _: AccountDep, session: SessionDep
-) -> list[dict[str, Any]]:
-    await _conversation(session, conversation_id)
-    rows = (
-        await session.exec(
-            select(Message)
-            .where(Message.conversation_id == conversation_id)
-            .order_by(col(Message.created_at))
-        )
-    ).all()
-    return [message_out(m) for m in rows]
-
-
-@router.post("/conversations/{conversation_id}/assign")
-async def assign_conversation(
-    conversation_id: uuid.UUID, body: AssignIn, _: AccountDep, session: SessionDep
-) -> Conversation:
-    convo = await _conversation(session, conversation_id)
-    if await session.get(Account, body.account_id) is None:
-        raise not_found("Account")
-    convo.assigned_account_id = body.account_id
-    convo.status = ConversationStatus.handed_off
-    convo.updated_at = booking.now()
-    await session.commit()
-    return convo
-
-
-@router.post("/conversations/{conversation_id}/messages", status_code=status.HTTP_201_CREATED)
-async def staff_reply(
-    conversation_id: uuid.UUID, body: TextIn, me: AccountDep, session: SessionDep
-) -> dict[str, Any]:
-    """A staff member writes in the chat. This takes the conversation over from the bot."""
-    convo = await _conversation(session, conversation_id)
-    if convo.status == ConversationStatus.open:
-        convo.status = ConversationStatus.handed_off
-    convo.assigned_account_id = convo.assigned_account_id or me.id
-    convo.updated_at = booking.now()
-    msg = Message(
-        conversation_id=convo.id,
-        role=MessageRole.staff,
-        text=body.text,
-        cards=[{"type": "staff", "id": str(me.id), "name": me.full_name}],
-    )
-    session.add(msg)
-    await session.commit()
-    return message_out(msg)
-
-
-@router.post("/conversations/{conversation_id}/close")
-async def close_conversation(
-    conversation_id: uuid.UUID, _: AccountDep, session: SessionDep
-) -> Conversation:
-    convo = await _conversation(session, conversation_id)
-    convo.status = ConversationStatus.closed
-    convo.updated_at = booking.now()
-    await session.commit()
-    return convo
-
-
-@router.post("/conversations/{conversation_id}/release")
-async def release_to_bot(
-    conversation_id: uuid.UUID, _: AccountDep, session: SessionDep
-) -> Conversation:
-    """Hand the conversation back to the bot."""
-    convo = await _conversation(session, conversation_id)
-    convo.status = ConversationStatus.open
-    convo.updated_at = booking.now()
-    await session.commit()
-    return convo

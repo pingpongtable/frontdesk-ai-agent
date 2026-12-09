@@ -8,6 +8,7 @@ cards, model, tokens and latency.
 import logging
 import re
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -131,6 +132,9 @@ class ChatEngine:
         except Exception as exc:
             log.warning("grounding check failed, treating as ungrounded: %s", exc)
             return False, ["grounding check unavailable"]
+        ctx.grounding_confidence = check.confidence
+        if check.grounded and check.confidence < ctx.config.handoff_confidence:
+            return False, [f"confidence {check.confidence:.2f} below hand-off threshold"]
         return check.grounded, check.unsupported_claims
 
     # ------------------------------------------------------------ the turn
@@ -327,6 +331,54 @@ class ChatEngine:
             log.error("no model could answer: %s", exc)
             ctx.handoff = True
             return g.say(g.UNAVAILABLE, ctx.language), "unavailable", [], tokens_in, tokens_out
+
+
+async def test_question(
+    engine: ChatEngine, session: AsyncSession, workspace: Workspace, question: str
+) -> dict[str, Any]:
+    """Answer a question the way the knowledge skill would, without a real conversation."""
+    started = time.perf_counter()
+    config = (
+        await session.exec(select(AgentConfig).where(AgentConfig.workspace_id == workspace.id))
+    ).first() or AgentConfig(
+        workspace_id=workspace.id, primary_model=engine.settings.default_primary_model
+    )
+    ctx = TurnContext(
+        session=session,
+        settings=engine.settings,
+        workspace=workspace,
+        config=config,
+        end_user=EndUser(workspace_id=workspace.id),
+        conversation=Conversation(workspace_id=workspace.id, end_user_id=uuid.uuid4()),
+        embedder=engine.embedder,
+        dry_run=True,
+    )
+    triage = await engine._triage(ctx, question, [])
+    ctx.language = triage.language
+    if triage.medical_advice or triage.emergency or keyword_flags(question)["emergency"]:
+        return {
+            "answer": g.say(g.MEDICAL, ctx.language),
+            "outcome": "guardrail",
+            "grounded": None,
+            "sources": [],
+            "model": "guardrail",
+            "seconds": round(time.perf_counter() - started, 2),
+        }
+    text, model, sources, _, _ = await engine._run_skill(ctx, "knowledge", question, [])
+    outcome = "answered" if sources else ("handoff" if ctx.handoff else "not_sure")
+    return {
+        "answer": text,
+        "outcome": outcome,
+        "grounded": bool(sources),
+        "confidence": ctx.grounding_confidence,
+        "sources": sources,
+        "retrieved": [
+            {"id": str(p.chunk_id), "title": p.title, "score": round(p.score, 3)}
+            for p in ctx.passages.values()
+        ],
+        "model": model,
+        "seconds": round(time.perf_counter() - started, 2),
+    }
 
 
 def build_engine(settings: Settings) -> ChatEngine:
