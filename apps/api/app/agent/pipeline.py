@@ -1,51 +1,362 @@
-"""One chat turn: build instructions from the agent config, route to a model, run skills,
-and return the answer with usage numbers for the messages and usage_events tables."""
+"""One chat turn.
 
+persist user message -> (handed off? stop) -> triage -> guardrails -> skill via model
+router -> grounding check (retry once, then hand off) -> persist reply with sources,
+cards, model, tokens and latency.
+"""
+
+import logging
+import re
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
 
-from pydantic_ai import Agent, RunContext
-from pydantic_ai.models import Model
+from openai import AsyncOpenAI
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.agent.deps import AgentDeps
-from app.agent.skills import SKILLS
+from app.agent import guardrails as g
+from app.agent.classifier import (
+    Classifier,
+    FallbackClassifier,
+    HeuristicClassifier,
+    JevClassifier,
+    LLMClassifier,
+    Triage,
+    detect_language,
+    keyword_flags,
+)
+from app.agent.context import TurnContext
+from app.agent.embeddings import Embedder, HashEmbedder, OpenAICompatibleEmbedder
+from app.agent.llm import ModelFactory, model_factory
+from app.agent.model_router import AllModelsFailed, BudgetExhausted, ModelRouter, UsageSink
+from app.agent.skills import SKILLS, Skill, SkillReply
+from app.config import Settings
+from app.models import (
+    AgentConfig,
+    Conversation,
+    ConversationStatus,
+    EndUser,
+    HoldStatus,
+    Message,
+    MessageRole,
+    SlotHold,
+    Workspace,
+)
+from app.services import contacts, usage
+from app.services.booking import now
 
-agent: Agent[AgentDeps, str] = Agent(deps_type=AgentDeps, tools=SKILLS)
+log = logging.getLogger(__name__)
 
+CONFIRM = re.compile(
+    r"^\s*(yes|yep|yeah|ok|okay|confirm|confirmed|sure|correct|that'?s right|go ahead|book it|"
+    r"是|是的|好|好的|确认|可以|没问题|ya|ye|betul|setuju|sahkan|boleh|iya|oke|benar|"
+    r"konfirmasi|ஆம்|சரி|உறுதி)\b[\s\S]{0,40}$",
+    re.I,
+)
 
-@agent.instructions
-def base_instructions(ctx: RunContext[AgentDeps]) -> str:
-    d = ctx.deps
-    lines = [
-        f"You are {d.bot_name}, the customer-service assistant for this business.",
-        f"Tone: {d.tone}.",
-        "Answer from the knowledge base and tools; if you are not sure, say so and offer to "
-        "hand over to a staff member. Never invent prices, availability or medical advice.",
-        "Reply in the language the customer writes in.",
-    ]
-    if not d.allow_web:
-        lines.append("Do not use information from outside the knowledge base.")
-    return "\n".join(lines)
+ClassifierFactory = Callable[[UsageSink | None], Classifier]
 
 
 @dataclass
-class TurnResult:
-    text: str
-    model: str
-    prompt_tokens: int
-    completion_tokens: int
-    latency_ms: int
+class TurnOutcome:
+    user_message: Message
+    reply: Message | None
+    intent: str | None = None
+    language: str = "en"
+    handoff: bool = False
+    guardrail: str | None = None
+    cards: list[dict[str, Any]] = field(default_factory=list)
 
 
-async def run_turn(model: Model, deps: AgentDeps, user_text: str) -> TurnResult:
-    # TODO: load conversation history as message_history, persist messages and usage.
-    started = time.perf_counter()
-    result = await agent.run(user_text, model=model, deps=deps)
-    usage = result.usage
-    return TurnResult(
-        text=result.output,
-        model=model.model_name,
-        prompt_tokens=usage.input_tokens or 0,
-        completion_tokens=usage.output_tokens or 0,
-        latency_ms=int((time.perf_counter() - started) * 1000),
+class ChatEngine:
+    def __init__(
+        self,
+        settings: Settings,
+        factory: ModelFactory,
+        classifier_factory: ClassifierFactory,
+        embedder: Embedder,
+    ) -> None:
+        self.settings = settings
+        self.factory = factory
+        self.classifier_factory = classifier_factory
+        self.embedder = embedder
+
+    # ------------------------------------------------------------ helpers
+
+    async def _history(
+        self, session: AsyncSession, conversation: Conversation, before: Message
+    ) -> list[Message]:
+        rows = (
+            await session.exec(
+                select(Message)
+                .where(Message.conversation_id == conversation.id, Message.id != before.id)
+                .order_by(col(Message.created_at).desc())
+                .limit(self.settings.history_messages)
+            )
+        ).all()
+        return list(reversed(rows))
+
+    @staticmethod
+    def _to_model_messages(history: list[Message]) -> list[ModelMessage]:
+        out: list[ModelMessage] = []
+        for m in history:
+            if m.role == MessageRole.user:
+                out.append(ModelRequest(parts=[UserPromptPart(content=m.text)]))
+            elif m.role in (MessageRole.assistant, MessageRole.staff):
+                prefix = "(staff) " if m.role == MessageRole.staff else ""
+                out.append(ModelResponse(parts=[TextPart(content=prefix + m.text)]))
+        return out
+
+    async def _triage(self, ctx: TurnContext, text: str, history: list[Message]) -> Triage:
+        texts = [f"{m.role.value}: {m.text}" for m in history]
+        try:
+            return await self.classifier_factory(
+                lambda call: ctx.record_usage("triage", call)
+            ).triage(text, texts)
+        except Exception as exc:
+            log.warning("triage failed, using keyword rules: %s", exc)
+            return await HeuristicClassifier().triage(text, texts)
+
+    async def _grounded(self, ctx: TurnContext, reply: SkillReply) -> tuple[bool, list[str]]:
+        cited = [ctx.passages[i] for i in reply.source_ids if i in ctx.passages]
+        if not cited:
+            return False, ["no sources cited"]
+        try:
+            check = await self.classifier_factory(
+                lambda call: ctx.record_usage("grounding", call)
+            ).check_grounding(reply.text, [p.content for p in cited])
+        except Exception as exc:
+            log.warning("grounding check failed, treating as ungrounded: %s", exc)
+            return False, ["grounding check unavailable"]
+        return check.grounded, check.unsupported_claims
+
+    # ------------------------------------------------------------ the turn
+
+    async def handle(
+        self,
+        session: AsyncSession,
+        workspace: Workspace,
+        end_user: EndUser,
+        conversation: Conversation,
+        text: str,
+        *,
+        confirmed: bool = False,
+    ) -> TurnOutcome:
+        started = time.perf_counter()
+        user_msg = Message(conversation_id=conversation.id, role=MessageRole.user, text=text)
+        session.add(user_msg)
+        contacts.apply(end_user, contacts.extract(text))
+        end_user.last_seen_at = now()
+        conversation.updated_at = now()
+        await session.flush()
+
+        if conversation.status != ConversationStatus.open:
+            # A person (or nobody, if closed) is handling this conversation.
+            return TurnOutcome(user_message=user_msg, reply=None, handoff=True)
+
+        config = (
+            await session.exec(select(AgentConfig).where(AgentConfig.workspace_id == workspace.id))
+        ).first() or AgentConfig(
+            workspace_id=workspace.id,
+            primary_model=self.settings.default_primary_model,
+            fallback_models=self.settings.default_fallback_models,
+        )
+        ctx = TurnContext(
+            session=session,
+            settings=self.settings,
+            workspace=workspace,
+            config=config,
+            end_user=end_user,
+            conversation=conversation,
+            embedder=self.embedder,
+        )
+        history = await self._history(session, conversation, user_msg)
+        triage = await self._triage(ctx, text, history)
+        flags = keyword_flags(text)
+        ctx.language = triage.language if triage.confidence >= 0.3 else detect_language(text)
+
+        reply_text: str
+        model_name = "guardrail"
+        sources: list[dict[str, Any]] = []
+        guardrail: str | None = None
+        intent: str = triage.intent
+        prompt_tokens = completion_tokens = 0
+
+        if triage.emergency or flags["emergency"] or triage.medical_advice:
+            guardrail, intent = "medical", "medical"
+            reply_text = g.say(g.MEDICAL, ctx.language)
+            ctx.card(
+                "actions",
+                actions=[
+                    {"id": "book_consult", "label": "Book a GP consult"},
+                    {"id": "talk_to_person", "label": "Talk to a person"},
+                ],
+            )
+        elif triage.injection or flags["injection"]:
+            guardrail = "injection"
+            reply_text = g.say(g.OUT_OF_SCOPE, ctx.language)
+        elif triage.intent == "human":
+            reply_text = g.say(g.HANDOFF, ctx.language)
+            ctx.handoff = True
+        else:
+            skill: Skill = triage.intent
+            active_hold = (
+                await session.exec(
+                    select(SlotHold).where(
+                        SlotHold.end_user_id == end_user.id,
+                        SlotHold.status == HoldStatus.active,
+                    )
+                )
+            ).first()
+            if active_hold and (confirmed or CONFIRM.match(text)):
+                skill, ctx.user_confirmed = "booking", True
+                text = (
+                    f"{text}\n\n(The customer confirms the held booking, hold_id={active_hold.id}.)"
+                )
+            intent = skill
+            (
+                reply_text,
+                model_name,
+                sources,
+                prompt_tokens,
+                completion_tokens,
+            ) = await self._run_skill(ctx, skill, text, history)
+            if skill == "complaint":
+                ctx.handoff = True
+
+        reply = Message(
+            conversation_id=conversation.id,
+            role=MessageRole.assistant,
+            text=reply_text,
+            sources=sources,
+            cards=ctx.cards,
+            intent=intent,
+            model=model_name,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+        )
+        session.add(reply)
+        await session.flush()
+        for event in ctx.usage_events:
+            event.message_id = reply.id
+        if ctx.handoff:
+            conversation.status = ConversationStatus.handed_off
+            session.add(
+                Message(
+                    conversation_id=conversation.id,
+                    role=MessageRole.system,
+                    text="Handed off to the patient service team.",
+                )
+            )
+        await session.flush()
+        return TurnOutcome(
+            user_message=user_msg,
+            reply=reply,
+            intent=intent,
+            language=ctx.language,
+            handoff=ctx.handoff,
+            guardrail=guardrail,
+            cards=ctx.cards,
+        )
+
+    async def _run_skill(
+        self, ctx: TurnContext, skill: Skill, text: str, history: list[Message]
+    ) -> tuple[str, str, list[dict[str, Any]], int, int]:
+        router = ModelRouter(
+            self.factory,
+            ctx.config.primary_model,
+            ctx.config.fallback_models,
+            timeout_seconds=self.settings.model_timeout_seconds,
+        )
+        budget = ctx.config.monthly_token_budget
+        exhausted = bool(budget) and (
+            await usage.tokens_this_month(ctx.session, ctx.workspace.id) >= (budget or 0)
+        )
+        agent = SKILLS[skill]
+        model_history = self._to_model_messages(history)
+
+        async def on_usage(call: Any) -> None:
+            await ctx.record_usage("chat", call)
+
+        tokens_in = tokens_out = 0
+        prompt = text
+        try:
+            for attempt in range(2):
+                result = await router.run(
+                    agent,
+                    prompt,
+                    deps=ctx,
+                    history=model_history,
+                    budget_exhausted=exhausted,
+                    on_usage=on_usage,
+                )
+                tokens_in += result.call.input_tokens
+                tokens_out += result.call.output_tokens
+                reply = result.output
+                if skill != "knowledge":
+                    return reply.text, result.call.model, [], tokens_in, tokens_out
+                if not reply.sure:
+                    ctx.card("offer_handoff")
+                    return reply.text, result.call.model, [], tokens_in, tokens_out
+                grounded, problems = await self._grounded(ctx, reply)
+                if grounded:
+                    cited = [ctx.passages[i] for i in reply.source_ids if i in ctx.passages]
+                    sources = [
+                        {
+                            "id": str(p.chunk_id),
+                            "document_id": str(p.document_id),
+                            "title": p.title,
+                            "snippet": p.content[:280],
+                        }
+                        for p in cited
+                    ]
+                    return reply.text, result.call.model, sources, tokens_in, tokens_out
+                if attempt == 0:
+                    prompt = (
+                        f"{text}\n\n(Your previous answer was not supported by the passages: "
+                        f"{'; '.join(problems)[:500]}. Answer again strictly from the passages, "
+                        "cite their ids, or set sure=false.)"
+                    )
+            ctx.handoff = True
+            return g.say(g.NOT_SURE, ctx.language), "guardrail", [], tokens_in, tokens_out
+        except (AllModelsFailed, BudgetExhausted) as exc:
+            log.error("no model could answer: %s", exc)
+            ctx.handoff = True
+            return g.say(g.UNAVAILABLE, ctx.language), "unavailable", [], tokens_in, tokens_out
+
+
+def build_engine(settings: Settings) -> ChatEngine:
+    factory = model_factory(settings)
+    if settings.model_mode == "offline":
+        return ChatEngine(
+            settings,
+            factory,
+            lambda _sink: HeuristicClassifier(),
+            HashEmbedder(settings.embedding_dimensions),
+        )
+
+    key = settings.openrouter_api_key.get_secret_value() if settings.openrouter_api_key else ""
+    client = AsyncOpenAI(base_url=settings.openrouter_base_url, api_key=key or "missing")
+
+    def classifiers(sink: UsageSink | None) -> Classifier:
+        return FallbackClassifier(
+            JevClassifier(client, settings.triage_model, settings.triage_timeout_seconds, sink),
+            LLMClassifier(
+                factory, settings.triage_fallback_model, settings.triage_timeout_seconds, sink
+            ),
+            HeuristicClassifier(),
+        )
+
+    embed_key = settings.embedding_api_key or settings.openrouter_api_key
+    embed_client = AsyncOpenAI(
+        base_url=settings.embedding_base_url or settings.openrouter_base_url,
+        api_key=embed_key.get_secret_value() if embed_key else "missing",
     )
+    embedder = OpenAICompatibleEmbedder(
+        embed_client, settings.embedding_model, settings.embedding_dimensions
+    )
+    return ChatEngine(settings, factory, classifiers, embedder)

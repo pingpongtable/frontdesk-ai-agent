@@ -1,0 +1,59 @@
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.agent.classifier import Language
+from app.agent.embeddings import Embedder
+from app.agent.model_router import ModelCall
+from app.config import Settings
+from app.models import AgentConfig, Conversation, EndUser, Ticket, UsageEvent, Workspace
+from app.services import usage
+from app.services.kb import Passage
+
+LANGUAGE_NAMES: dict[str, str] = {
+    "en": "English",
+    "zh": "Simplified Chinese (中文)",
+    "ms": "Bahasa Melayu",
+    "ta": "Tamil (தமிழ்)",
+    "id": "Bahasa Indonesia",
+}
+
+
+@dataclass
+class TurnContext:
+    """Everything a skill's tools may touch during one turn."""
+
+    session: AsyncSession
+    settings: Settings
+    workspace: Workspace
+    config: AgentConfig
+    end_user: EndUser
+    conversation: Conversation
+    embedder: Embedder
+    language: Language = "en"
+    user_confirmed: bool = False
+    passages: dict[str, Passage] = field(default_factory=dict)
+    cards: list[dict[str, Any]] = field(default_factory=list)
+    ticket: Ticket | None = None
+    handoff: bool = False
+    usage_events: list[UsageEvent] = field(default_factory=list)
+
+    @property
+    def language_name(self) -> str:
+        return LANGUAGE_NAMES.get(self.language, "English")
+
+    async def record_usage(self, kind: str, call: ModelCall) -> None:
+        event = await usage.record(
+            self.session,
+            self.settings,
+            self.workspace.id,
+            kind,
+            call,
+            conversation_id=self.conversation.id,
+        )
+        self.usage_events.append(event)
+
+    def card(self, kind: str, **data: Any) -> None:
+        self.cards = [c for c in self.cards if c["type"] != kind]
+        self.cards.append({"type": kind, **data})

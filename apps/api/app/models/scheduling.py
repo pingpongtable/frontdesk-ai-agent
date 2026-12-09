@@ -5,7 +5,7 @@ from sqlalchemy import JSON, CheckConstraint, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.models._base import created_at_field, id_field, pg_enum, tz_datetime_field
-from app.models.enums import AppointmentStatus
+from app.models.enums import AppointmentStatus, HoldStatus
 
 
 class Clinic(SQLModel, table=True):
@@ -90,3 +90,32 @@ class Appointment(SQLModel, table=True):
     notes: str | None = Field(default=None, sa_type=Text)
     created_at: datetime = created_at_field()
     updated_at: datetime = created_at_field()
+
+
+class SlotHold(SQLModel, table=True):
+    """Capacity reserved on a slot while the customer confirms (default 10 minutes).
+
+    Creating a hold increments ``slots.booked_count``; confirming converts it into an
+    appointment without a second increment; expiry or release gives the capacity back.
+    """
+
+    __tablename__ = "slot_holds"
+
+    id: uuid.UUID = id_field()
+    slot_id: uuid.UUID = Field(foreign_key="slots.id", ondelete="CASCADE", index=True)
+    end_user_id: uuid.UUID = Field(foreign_key="end_users.id", ondelete="CASCADE", index=True)
+    conversation_id: uuid.UUID | None = Field(
+        default=None, foreign_key="conversations.id", ondelete="SET NULL"
+    )
+    package_id: uuid.UUID | None = Field(
+        default=None, foreign_key="packages.id", ondelete="SET NULL"
+    )
+    add_on_ids: list[str] = Field(default_factory=list, sa_type=JSON)
+    status: HoldStatus = Field(
+        default=HoldStatus.active, sa_type=pg_enum(HoldStatus, "hold_status")
+    )
+    expires_at: datetime = tz_datetime_field(index=True)
+    appointment_id: uuid.UUID | None = Field(
+        default=None, foreign_key="appointments.id", ondelete="SET NULL"
+    )
+    created_at: datetime = created_at_field()

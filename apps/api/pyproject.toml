@@ -17,6 +17,9 @@ dependencies = [
   "alembic>=1.14",
   "pgvector>=0.3.6",
   "redis>=5.2",
+  "pyjwt>=2.10",
+  "tzdata>=2024.2",
+  "email-validator>=2.2",
 ]
 
 [dependency-groups]
@@ -40,6 +43,7 @@ testpaths = ["tests"]
 addopts = "-m \"not seed\""
 markers = [
   "seed: enters the demo seed data through a running API (run with `pytest -m seed`)",
+  "postgres: needs a real Postgres with pgvector (set TEST_POSTGRES_URL)",
 ]
 
 [tool.ruff]

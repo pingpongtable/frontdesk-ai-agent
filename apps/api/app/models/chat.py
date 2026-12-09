@@ -24,6 +24,7 @@ class EndUser(SQLModel, table=True):
     attributes: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
     created_at: datetime = created_at_field()
     last_seen_at: datetime | None = tz_datetime_field(default=None)
+    consented_at: datetime | None = tz_datetime_field(default=None)
 
 
 class Conversation(SQLModel, table=True):
@@ -54,6 +55,9 @@ class Message(SQLModel, table=True):
     role: MessageRole = Field(sa_type=pg_enum(MessageRole, "message_role"))
     text: str = Field(sa_type=Text)
     sources: list[dict[str, Any]] = Field(default_factory=list, sa_type=JSON)
+    # UI payloads shown with the message: slot picker, hold summary, booking, ticket, actions.
+    cards: list[dict[str, Any]] = Field(default_factory=list, sa_type=JSON)
+    intent: str | None = Field(default=None, max_length=30)
     model: str | None = Field(default=None, max_length=200)
     prompt_tokens: int = 0
     completion_tokens: int = 0

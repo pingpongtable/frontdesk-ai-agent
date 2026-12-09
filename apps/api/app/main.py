@@ -5,10 +5,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.agent.pipeline import build_engine
 from app.cache import close_redis
 from app.config import get_settings
 from app.db import dispose_engine
-from app.routers import health
+from app.routers import admin_ops, admin_setup, auth, health, widget
 
 
 @asynccontextmanager
@@ -21,6 +22,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
+    app.state.chat_engine = build_engine(settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -28,7 +30,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.include_router(health.router)
+    for module in (health, auth, admin_setup, admin_ops, widget):
+        app.include_router(module.router)
     return app
 
 

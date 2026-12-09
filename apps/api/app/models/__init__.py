@@ -7,10 +7,16 @@ from app.models.enums import (
     AppointmentStatus,
     ConversationStatus,
     DocumentStatus,
+    FollowUpStatus,
+    FollowUpType,
+    HoldStatus,
     MessageRole,
+    TicketPriority,
+    TicketStatus,
 )
 from app.models.knowledge import KbChunk, KbDocument
-from app.models.scheduling import Appointment, Clinic, Doctor, Schedule, Slot
+from app.models.scheduling import Appointment, Clinic, Doctor, Schedule, Slot, SlotHold
+from app.models.support import FollowUp, Ticket
 from app.models.usage import UsageEvent
 from app.models.workspace import Account, AgentConfig, Workspace
 
@@ -27,6 +33,10 @@ __all__ = [
     "Doctor",
     "DocumentStatus",
     "EndUser",
+    "FollowUp",
+    "FollowUpStatus",
+    "FollowUpType",
+    "HoldStatus",
     "KbChunk",
     "KbDocument",
     "Message",
@@ -34,6 +44,10 @@ __all__ = [
     "Package",
     "Schedule",
     "Slot",
+    "SlotHold",
+    "Ticket",
+    "TicketPriority",
+    "TicketStatus",
     "UsageEvent",
     "Workspace",
 ]
