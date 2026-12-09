@@ -1,0 +1,99 @@
+"""Fixtures for the seed suite. It talks to a *running* API over HTTP.
+
+Environment:
+  SEED_API_URL         base URL of the API (default http://localhost:8000)
+  SEED_STAFF_PASSWORD  password for every seeded staff account; generated if unset
+"""
+
+import os
+import secrets
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+import pytest
+
+_generated_password: str | None = None
+_context: "SeedContext | None" = None
+
+
+@dataclass
+class SeedContext:
+    """Maps fixture refs (e.g. ``pkg_essential``) to IDs returned by the API."""
+
+    ids: dict[str, str] = field(default_factory=dict)
+    token: str | None = None
+
+    def require(self, *refs: str) -> list[str]:
+        missing = [r for r in refs if r not in self.ids]
+        if missing:
+            pytest.skip(f"depends on {', '.join(missing)}, which was not created")
+        return [self.ids[r] for r in refs]
+
+
+class SeedApi:
+    def __init__(self, client: httpx.Client, ctx: SeedContext) -> None:
+        self.client = client
+        self.ctx = ctx
+
+    def request(self, method: str, path: str, **kwargs: Any) -> Any:
+        headers = kwargs.pop("headers", {})
+        if self.ctx.token:
+            headers.setdefault("Authorization", f"Bearer {self.ctx.token}")
+        r = self.client.request(method, path, headers=headers, **kwargs)
+        if r.status_code in (404, 405) and r.json().get("detail") in (
+            "Not Found",
+            "Method Not Allowed",
+        ):
+            pytest.skip(f"TODO: {method} {path} is not implemented yet")
+        assert r.is_success, f"{method} {path} -> {r.status_code}: {r.text[:500]}"
+        return r.json() if r.content else None
+
+    def post(self, path: str, json: Any) -> Any:
+        return self.request("POST", path, json=json)
+
+    def patch(self, path: str, json: Any) -> Any:
+        return self.request("PATCH", path, json=json)
+
+    def put(self, path: str, json: Any) -> Any:
+        return self.request("PUT", path, json=json)
+
+    def get(self, path: str, **params: Any) -> Any:
+        return self.request("GET", path, params=params)
+
+
+@pytest.fixture(scope="session")
+def staff_password() -> str:
+    global _generated_password
+    pw = os.environ.get("SEED_STAFF_PASSWORD")
+    if pw:
+        return pw
+    _generated_password = secrets.token_urlsafe(12)
+    return _generated_password
+
+
+@pytest.fixture(scope="session")
+def ctx() -> SeedContext:
+    global _context
+    _context = SeedContext()
+    return _context
+
+
+@pytest.fixture(scope="session")
+def api(ctx: SeedContext) -> Iterator[SeedApi]:
+    base = os.environ.get("SEED_API_URL", "http://localhost:8000")
+    with httpx.Client(base_url=base, timeout=60) as client:
+        try:
+            client.get("/health").raise_for_status()
+        except httpx.HTTPError as exc:
+            pytest.skip(f"API not reachable at {base} ({exc}); start it first")
+        yield SeedApi(client, ctx)
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    if _generated_password and _context and "owner" in _context.ids:
+        terminalreporter.write_line(
+            "Seeded staff accounts use a generated password (set SEED_STAFF_PASSWORD to "
+            f"choose one): {_generated_password}"
+        )

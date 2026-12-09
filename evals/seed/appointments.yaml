@@ -1,0 +1,11 @@
+# day_offset is relative to the seed run date; time is clinic local time.
+appointments:
+  - { ref: ap_pending, customer: cu_jason, doctor: dr_tan, package: pkg_comprehensive, day_offset: 3, time: "08:30", status: pending, add_ons: [ao_vitamin_d], conversation: conv_en_packages }
+  - { ref: ap_confirmed, customer: cu_wang, doctor: dr_tan, package: pkg_executive, day_offset: 5, time: "09:00", status: confirmed }
+  - { ref: ap_confirmed_2, customer: cu_farah, doctor: dr_ong, package: pkg_women, day_offset: 8, time: "09:00", status: confirmed, add_ons: [ao_mammogram] }
+  - { ref: ap_rescheduled, customer: cu_aminah, doctor: dr_lee, package: pkg_essential, day_offset: 9, time: "08:20", status: rescheduled, rescheduled_from_day_offset: 2, conversation: conv_ms_reschedule }
+  - { ref: ap_cancelled, customer: cu_ravi, doctor: dr_hassan, package: pkg_executive, day_offset: 4, time: "14:45", status: cancelled, notes: Customer travelling for work. }
+  - { ref: ap_completed, customer: cu_michael, doctor: dr_tan, package: pkg_essential, day_offset: -7, time: "08:00", status: completed }
+  - { ref: ap_completed_2, customer: cu_lakshmi, doctor: dr_rajan, package: pkg_senior, day_offset: -14, time: "09:30", status: completed }
+  - { ref: ap_no_show, customer: cu_chen, doctor: dr_lee, package: pkg_pre_employment, day_offset: -3, time: "10:00", status: no-show }
+  - { ref: ap_international, customer: cu_dewi, doctor: dr_santoso, package: pkg_executive, day_offset: 12, time: "09:00", status: pending, add_ons: [ao_colonoscopy_consult], notes: Needs Bahasa Indonesia interpreter. }

@@ -1,0 +1,21 @@
+workspace:
+  name: Prominence Hospital
+  timezone: Asia/Singapore
+  locale: en-SG
+  phone: "+65 6000 1234"
+  email: hello@prominence-hospital.example
+  address: 8 Example Medical Drive, Singapore 300000
+
+agent_config:
+  bot_name: Mira
+  icon: stethoscope
+  tone: warm, professional and concise; plain English; never gives a diagnosis
+  greeting: >-
+    Hello, I'm Mira from Prominence Hospital. I can help with health-screening packages,
+    payment schemes, doctors and appointments. How can I help you today?
+  allow_web: false
+  primary_model: openai/gpt-4o-mini
+  fallback_models:
+    - anthropic/claude-3.5-haiku
+    - google/gemini-2.0-flash-001
+  monthly_token_budget: 5000000

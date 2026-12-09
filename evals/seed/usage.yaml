@@ -1,0 +1,17 @@
+# Usage history is produced naturally by replaying conversations. To make the usage page
+# look like weeks of traffic, the seed suite can also post synthetic usage events generated
+# from these rules (only once a usage-import endpoint exists).
+history:
+  days: 60
+  seed: 42            # random seed so the history is reproducible
+  weekday_chats: [25, 60]
+  weekend_chats: [8, 20]
+  turns_per_chat: [2, 8]
+  models:
+    - { name: openai/gpt-4o-mini, share: 0.85, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.15, usd_per_mtok_out: 0.60 }
+    - { name: anthropic/claude-3.5-haiku, share: 0.12, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.80, usd_per_mtok_out: 4.00 }
+    - { name: google/gemini-2.0-flash-001, share: 0.03, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.10, usd_per_mtok_out: 0.40 }
+  embeddings:
+    model: openai/text-embedding-3-small
+    per_day_tokens: [5000, 40000]
+    usd_per_mtok: 0.02

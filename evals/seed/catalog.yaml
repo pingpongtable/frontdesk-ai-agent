@@ -1,0 +1,109 @@
+packages:
+  - ref: pkg_essential
+    code: HS-ESS
+    name: Essential Health Screening
+    price: "188.00"
+    currency: SGD
+    duration_minutes: 90
+    description: >-
+      Doctor consultation, body measurements, blood pressure, full blood count, lipid panel,
+      fasting glucose, kidney and liver function, urine test and a written report.
+    preparation: >-
+      Fast for 10 hours before your appointment (plain water is fine). Bring your NRIC or
+      passport and any recent medical reports. Avoid strenuous exercise the day before.
+  - ref: pkg_comprehensive
+    code: HS-COMP
+    name: Comprehensive Health Screening
+    price: "488.00"
+    currency: SGD
+    duration_minutes: 180
+    description: >-
+      Everything in Essential plus HbA1c, thyroid function, hepatitis B screen, resting ECG,
+      chest X-ray and an abdominal ultrasound, with a doctor review of results.
+    preparation: >-
+      Fast for 10 hours. For the abdominal ultrasound, do not eat fatty food the evening
+      before. Wear comfortable two-piece clothing. Pregnant? Tell us before the X-ray.
+  - ref: pkg_executive
+    code: HS-EXEC
+    name: Executive Health Screening
+    price: "1288.00"
+    currency: SGD
+    duration_minutes: 300
+    description: >-
+      Everything in Comprehensive plus treadmill stress test, tumour markers, eye and hearing
+      checks, low-dose CT lung scan and a same-day review with a physician.
+    preparation: >-
+      Fast for 10 hours. Bring sports shoes for the stress test. Avoid caffeine on the day.
+  - ref: pkg_women
+    code: HS-WMN
+    name: Women's Wellness Screening
+    price: "568.00"
+    currency: SGD
+    duration_minutes: 180
+    description: >-
+      Essential panel plus Pap smear / HPV test, pelvic ultrasound, breast examination and
+      bone-density (DEXA) scan.
+    preparation: >-
+      Fast for 10 hours. Book 1-2 weeks after your period ends. Avoid vaginal creams for
+      48 hours before the Pap smear.
+  - ref: pkg_senior
+    code: HS-SNR
+    name: Senior Health Screening (60+)
+    price: "398.00"
+    currency: SGD
+    duration_minutes: 150
+    description: >-
+      Essential panel plus vitamin D, HbA1c, ECG, bone-density scan, fall-risk and memory
+      screen. A family member is welcome to accompany you.
+    preparation: Fast for 10 hours and bring a list of your current medications.
+  - ref: pkg_pre_employment
+    code: HS-PEM
+    name: Pre-Employment Medical Check
+    price: "78.00"
+    currency: SGD
+    duration_minutes: 45
+    description: Doctor examination, vision test, urine test and chest X-ray with employer form.
+    preparation: No fasting needed. Bring your employer's medical form.
+  - ref: pkg_legacy
+    code: HS-OLD
+    name: Basic Screening (discontinued)
+    price: "120.00"
+    currency: SGD
+    duration_minutes: 60
+    description: Replaced by Essential Health Screening.
+    is_active: false
+
+add_ons:
+  - ref: ao_mammogram
+    code: AO-MAMMO
+    name: Mammogram
+    price: "135.00"
+    description: Two-view digital mammogram with radiologist report.
+    preparation: Do not use deodorant or powder on the day.
+  - ref: ao_colonoscopy_consult
+    code: AO-COLO
+    name: Colonoscopy consultation
+    price: "95.00"
+    description: Consultation with a gastroenterologist to plan a colonoscopy.
+  - ref: ao_vitamin_d
+    code: AO-VITD
+    name: Vitamin D test
+    price: "45.00"
+  - ref: ao_allergy
+    code: AO-ALLG
+    name: Food and inhalant allergy panel
+    price: "180.00"
+  - ref: ao_eye
+    code: AO-EYE
+    name: Eye assessment with retinal photo
+    price: "65.00"
+  - ref: ao_stress_test
+    code: AO-TMT
+    name: Treadmill stress test
+    package: pkg_comprehensive
+    price: "220.00"
+    preparation: Bring sports shoes. Avoid caffeine on the day.
+  - ref: ao_flu
+    code: AO-FLU
+    name: Influenza vaccination
+    price: "38.00"

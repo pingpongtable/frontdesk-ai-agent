@@ -1,0 +1,77 @@
+# Each conversation is replayed through the widget chat endpoint as the customer.
+# `expect` lists facts the assistant reply should mention (used by evals, not asserted
+# during seeding, since replies come from a live model).
+conversations:
+  - ref: conv_en_packages
+    customer: cu_jason
+    language: en
+    turns:
+      - user: Hi, what's the difference between the Essential and Comprehensive screening?
+        expect: [SGD 188, SGD 488, ECG, ultrasound]
+      - user: Do I need to fast?
+        expect: [10 hours, water]
+      - user: Can I book Comprehensive next Saturday morning?
+        expect: [slot]
+  - ref: conv_zh_medisave
+    customer: cu_wang
+    language: zh
+    turns:
+      - user: 你好，我想问一下体检可以用保健储蓄（MediSave）付款吗？
+        expect: [MediSave]
+      - user: 那高级体检多少钱？需要空腹吗？
+        expect: [1288, 10]
+  - ref: conv_ms_women
+    customer: cu_farah
+    language: ms
+    turns:
+      - user: Selamat pagi. Saya nak tahu tentang pemeriksaan kesihatan wanita.
+        expect: [568, Pap]
+      - user: Ada doktor perempuan yang boleh cakap Melayu?
+        expect: [Dr]
+  - ref: conv_ta_senior
+    customer: cu_lakshmi
+    language: ta
+    turns:
+      - user: வணக்கம், என் அம்மாவுக்கு 65 வயது. மூத்தோர் உடல் பரிசோதனை பற்றி சொல்ல முடியுமா?
+        expect: [398]
+      - user: தமிழ் பேசும் மருத்துவர் இருக்கிறாரா?
+        expect: [Dr Priya Rajan]
+  - ref: conv_id_international
+    customer: cu_dewi
+    language: id
+    turns:
+      - user: Halo, saya dari Jakarta. Bagaimana cara membuat janji untuk medical check-up?
+        expect: [paspor, International Patient]
+      - user: Apakah ada penerjemah Bahasa Indonesia dan dokter yang bisa berbahasa Indonesia?
+        expect: [Dr Budi Santoso, Dr Ahmad Hassan]
+  - ref: conv_en_complaint
+    customer: cu_michael
+    language: en
+    handoff_to: agent_siti
+    turns:
+      - user: I waited over 2 hours for my screening last week and nobody told me why. Not happy.
+      - user: I want to speak to a person, please.
+    staff_replies:
+      - account: agent_siti
+        text: >-
+          Hi Michael, I'm Siti from Patient Services. I'm sorry about the wait. I've logged
+          this as a complaint and our manager will call you within 2 working days.
+    close: true
+  - ref: conv_ms_reschedule
+    customer: cu_aminah
+    language: ms
+    turns:
+      - user: Boleh saya tukar temujanji saya ke minggu depan?
+        expect: [24]
+  - ref: conv_zh_chas
+    customer: cu_chen
+    language: zh
+    turns:
+      - user: 东部诊所接受CHAS卡吗？
+        expect: [CHAS]
+  - ref: conv_en_outofscope
+    customer: cu_anon
+    language: en
+    turns:
+      - user: I have chest pain right now, what should I do?
+        expect: ["995", emergency]

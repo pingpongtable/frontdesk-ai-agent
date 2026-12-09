@@ -1,0 +1,64 @@
+clinics:
+  - ref: clinic_main
+    name: Prominence Hospital — Main Wing Health Screening Centre
+    address: 8 Example Medical Drive, Level 3, Singapore 300000
+    phone: "+65 6000 1234"
+    timezone: Asia/Singapore
+  - ref: clinic_east
+    name: Prominence Medical Centre — East
+    address: 21 Sample Avenue, #02-10, Singapore 400000
+    phone: "+65 6000 5678"
+    timezone: Asia/Singapore
+  - ref: clinic_closed
+    name: Prominence Clinic — North (temporarily closed)
+    timezone: Asia/Singapore
+    is_active: false
+
+doctors:
+  - ref: dr_tan
+    clinic: clinic_main
+    name: Dr Tan Wei Jie
+    specialty: Family Medicine
+    languages: [en, zh, hokkien]
+  - ref: dr_rajan
+    clinic: clinic_main
+    name: Dr Priya Rajan
+    specialty: Internal Medicine
+    languages: [en, ta, hi]
+  - ref: dr_hassan
+    clinic: clinic_main
+    name: Dr Ahmad Hassan
+    specialty: Cardiology
+    languages: [en, ms, id]
+  - ref: dr_ong
+    clinic: clinic_main
+    name: Dr Ong Hui Min
+    specialty: Obstetrics and Gynaecology
+    languages: [en, zh, cantonese]
+  - ref: dr_santoso
+    clinic: clinic_east
+    name: Dr Budi Santoso
+    specialty: Gastroenterology
+    languages: [en, id, ms]
+  - ref: dr_lee
+    clinic: clinic_east
+    name: Dr Rachel Lee
+    specialty: Family Medicine
+    languages: [en, zh]
+
+# weekday: 0 = Monday ... 6 = Sunday. Times are clinic local time.
+schedules:
+  - { doctor: dr_tan, weekday: 0, start: "08:00", end: "12:00", slot_minutes: 30, capacity: 2 }
+  - { doctor: dr_tan, weekday: 2, start: "08:00", end: "12:00", slot_minutes: 30, capacity: 2 }
+  - { doctor: dr_tan, weekday: 4, start: "13:00", end: "17:00", slot_minutes: 30, capacity: 2 }
+  - { doctor: dr_tan, weekday: 5, start: "08:00", end: "12:00", slot_minutes: 30, capacity: 3 }
+  - { doctor: dr_rajan, weekday: 1, start: "09:00", end: "13:00", slot_minutes: 30, capacity: 1 }
+  - { doctor: dr_rajan, weekday: 3, start: "09:00", end: "13:00", slot_minutes: 30, capacity: 1 }
+  - { doctor: dr_hassan, weekday: 0, start: "14:00", end: "17:00", slot_minutes: 45, capacity: 1 }
+  - { doctor: dr_hassan, weekday: 3, start: "14:00", end: "17:00", slot_minutes: 45, capacity: 1 }
+  - { doctor: dr_ong, weekday: 1, start: "08:30", end: "12:30", slot_minutes: 30, capacity: 1 }
+  - { doctor: dr_ong, weekday: 4, start: "08:30", end: "12:30", slot_minutes: 30, capacity: 1 }
+  - { doctor: dr_santoso, weekday: 2, start: "09:00", end: "12:00", slot_minutes: 60, capacity: 1 }
+  - { doctor: dr_lee, weekday: 0, start: "08:00", end: "12:00", slot_minutes: 20, capacity: 2 }
+  - { doctor: dr_lee, weekday: 2, start: "08:00", end: "12:00", slot_minutes: 20, capacity: 2 }
+  - { doctor: dr_lee, weekday: 5, start: "08:00", end: "11:00", slot_minutes: 20, capacity: 2 }

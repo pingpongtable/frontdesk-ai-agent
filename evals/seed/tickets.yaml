@@ -1,0 +1,35 @@
+# Complaint tickets and follow-ups. There is no tickets table yet; the seed suite skips
+# these until the endpoint exists.
+tickets:
+  - ref: tk_wait_time
+    customer: cu_michael
+    conversation: conv_en_complaint
+    appointment: ap_completed
+    category: complaint
+    subject: Long waiting time at screening centre
+    priority: high
+    status: open
+    assignee: agent_siti
+  - ref: tk_billing
+    customer: cu_lakshmi
+    appointment: ap_completed_2
+    category: billing
+    subject: Charged for vitamin D test that was already included
+    priority: medium
+    status: resolved
+    assignee: admin_finance
+    resolution: Refund of SGD 45 issued to original card.
+  - ref: tk_no_show_fee
+    customer: cu_chen
+    appointment: ap_no_show
+    category: complaint
+    subject: Disputes no-show fee, says reminder SMS never arrived
+    priority: low
+    status: pending_customer
+    assignee: agent_mei
+
+follow_ups:
+  - { ref: fu_wait_call, ticket: tk_wait_time, assignee: admin_ops, due_day_offset: 2, note: Call customer back and offer complimentary add-on. }
+  - { ref: fu_results, customer: cu_michael, appointment: ap_completed, assignee: agent_siti, due_day_offset: -2, done: true, note: Results ready; remind customer to book review. }
+  - { ref: fu_senior_review, customer: cu_lakshmi, appointment: ap_completed_2, assignee: agent_kumar, due_day_offset: 7, note: Arrange bone-density review with Dr Priya Rajan. }
+  - { ref: fu_intl_quote, customer: cu_dewi, appointment: ap_international, assignee: agent_kumar, due_day_offset: 1, note: Send cost estimate and interpreter confirmation by email. }

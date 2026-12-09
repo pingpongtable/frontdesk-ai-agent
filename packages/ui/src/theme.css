@@ -1,0 +1,58 @@
+/*
+ * Brand palette as Tailwind v4 theme tokens. Import after "tailwindcss" in each app:
+ *   @import "tailwindcss";
+ *   @import "@workspace/ui/theme.css";
+ * Gives utilities such as bg-burgundy-700, text-plum-800, bg-primary, text-danger.
+ */
+@theme {
+  /* Burgundy: primary actions, sidebar, chat */
+  --color-burgundy-50: #fbf2f4;
+  --color-burgundy-100: #f6e3e8;
+  --color-burgundy-200: #eec9d3;
+  --color-burgundy-300: #e0a0b1;
+  --color-burgundy-400: #cc6d88;
+  --color-burgundy-500: #b54565;
+  --color-burgundy-600: #9a2c4c;
+  --color-burgundy-700: #80213e;
+  --color-burgundy-800: #6b1d36;
+  --color-burgundy-900: #5b1b31;
+  --color-burgundy-950: #330a18;
+
+  /* Emerald: success, online */
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+
+  /* Plum: tags */
+  --color-plum-50: #faf5fa;
+  --color-plum-100: #f4e9f4;
+  --color-plum-200: #e9d3e9;
+  --color-plum-300: #d7b0d6;
+  --color-plum-400: #bf83bd;
+  --color-plum-500: #a35ea0;
+  --color-plum-600: #874784;
+  --color-plum-700: #6f396c;
+  --color-plum-800: #5c315a;
+  --color-plum-900: #4e2c4c;
+
+  /* True red: errors */
+  --color-red-50: #fff1f1;
+  --color-red-100: #ffdfdf;
+  --color-red-500: #f01d1d;
+  --color-red-600: #d70000;
+  --color-red-700: #b00000;
+
+  /* Semantic aliases */
+  --color-primary: var(--color-burgundy-700);
+  --color-primary-hover: var(--color-burgundy-800);
+  --color-primary-foreground: #ffffff;
+  --color-sidebar: var(--color-burgundy-900);
+  --color-success: var(--color-emerald-600);
+  --color-online: var(--color-emerald-500);
+  --color-tag: var(--color-plum-100);
+  --color-tag-foreground: var(--color-plum-800);
+  --color-danger: var(--color-red-600);
+  --color-danger-soft: var(--color-red-50);
+}

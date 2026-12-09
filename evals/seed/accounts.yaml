@@ -1,0 +1,32 @@
+# Passwords are not stored here: the seed suite generates them at run time
+# (or reads SEED_STAFF_PASSWORD) and never writes them to disk.
+accounts:
+  - ref: owner
+    email: owner@prominence-hospital.example
+    full_name: Grace Lim
+    role: owner
+  - ref: admin_ops
+    email: ops.admin@prominence-hospital.example
+    full_name: Daniel Wong
+    role: admin
+  - ref: admin_finance
+    email: finance.admin@prominence-hospital.example
+    full_name: Nurul Aisyah binte Rahman
+    role: admin
+  - ref: agent_siti
+    email: siti@prominence-hospital.example
+    full_name: Siti Rohani
+    role: agent
+  - ref: agent_kumar
+    email: kumar@prominence-hospital.example
+    full_name: Arun Kumar
+    role: agent
+  - ref: agent_mei
+    email: mei@prominence-hospital.example
+    full_name: Chen Mei Ling
+    role: agent
+  - ref: agent_inactive
+    email: former.staff@prominence-hospital.example
+    full_name: Former Staff
+    role: agent
+    is_active: false

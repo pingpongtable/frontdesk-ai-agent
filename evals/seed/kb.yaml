@@ -1,0 +1,8 @@
+documents:
+  - { ref: kb_packages, title: Health screening packages and preparation, file: kb/packages.md }
+  - { ref: kb_medisave, title: Using MediSave for health screening, file: kb/medisave.md }
+  - { ref: kb_medishield, title: MediShield Life — what it covers, file: kb/medishield-life.md }
+  - { ref: kb_ip, title: Integrated Shield Plans, file: kb/integrated-shield.md }
+  - { ref: kb_chas, title: CHAS subsidies, file: kb/chas.md }
+  - { ref: kb_international, title: International patients, file: kb/international-patients.md }
+  - { ref: kb_visiting, title: "Opening hours, location and parking", file: kb/visiting.md }
