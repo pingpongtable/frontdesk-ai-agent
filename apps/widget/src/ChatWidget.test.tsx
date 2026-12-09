@@ -12,6 +12,7 @@ const config = {
   languages: [
     { code: "en", label: "English" },
     { code: "zh", label: "中文" },
+    { code: "ms", label: "Bahasa Melayu" },
   ],
   starters: ["Book a health screening"],
   emergency_number: "995",
@@ -121,13 +122,13 @@ describe("chat widget", () => {
     const api = fakeApi();
     renderWidget(api);
     fireEvent.click(await screen.findByRole("button", { name: "中文" }));
-    fireEvent.click(screen.getByRole("button", { name: "Agree and start chatting" }));
+    fireEvent.click(screen.getByRole("button", { name: "同意并开始聊天" }));
     await waitFor(() => expect(api.consent).toHaveBeenCalledWith("zh"));
     expect(await screen.findByText("Hi, I'm Mira.")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Do I need to fast?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    const list = screen.getByRole("list", { name: "Messages" });
+    fireEvent.change(screen.getByLabelText("消息"), { target: { value: "Do I need to fast?" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+    const list = screen.getByRole("list", { name: "聊天记录" });
     expect(await within(list).findByText("Fasting before your screening")).toBeInTheDocument();
     expect(within(list).getByText("Fast for 10 hours.")).toBeInTheDocument();
     expect(api.send).toHaveBeenCalledWith("c1", "Do I need to fast?", expect.any(Function), { confirm: false });
@@ -175,5 +176,39 @@ describe("chat widget", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Talk to a person" }));
     expect(await screen.findByText("Connecting you with our team.")).toBeInTheDocument();
     expect(screen.getByText(/Connecting you to the patient service team/)).toBeInTheDocument();
+  });
+});
+
+describe("widget languages", () => {
+  it("switches the interface to the language picked on the consent screen", async () => {
+    const api = fakeApi();
+    renderWidget(api);
+    fireEvent.click(await screen.findByRole("button", { name: "Bahasa Melayu" }));
+    expect(screen.getByRole("heading", { name: "Sebelum kita berbual" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Setuju dan mula berbual" }));
+    expect(await screen.findByPlaceholderText("Taip mesej…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bercakap dengan staf" })).toBeInTheDocument();
+    expect(screen.getByText(/Tiada nasihat perubatan/)).toBeInTheDocument();
+  });
+
+  it("uses the language saved on the session and translates the default starters", async () => {
+    const api = fakeApi({
+      config: vi.fn(async () => ({ ...config, starters: ["Book a health screening", "Compare packages", "Can I use MediSave?"] })),
+      startSession: vi.fn(async () => ({ token: "t", end_user_id: "u", anonymous_id: "a", consented: true, locale: "ta" })),
+    });
+    renderWidget(api);
+    expect(await screen.findByRole("button", { name: "உடல் பரிசோதனைக்கு முன்பதிவு" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "ஊழியருடன் பேசுங்கள்" })).toBeInTheDocument();
+  });
+});
+
+describe("translations", () => {
+  it("defines every label in every language", async () => {
+    const { DICTS, LANGS } = await import("./i18n");
+    const keys = Object.keys(DICTS.en).sort();
+    for (const lang of LANGS) {
+      expect(Object.keys(DICTS[lang]).sort()).toEqual(keys);
+      for (const key of keys) expect(DICTS[lang][key as keyof typeof DICTS.en]).not.toBe("");
+    }
   });
 });

@@ -6,6 +6,8 @@ import { Cards, SlotPicker, type CardActions } from "./components/Cards";
 import { Consent } from "./components/Consent";
 import { Header } from "./components/Header";
 import { SendIcon } from "./components/icons";
+import { asLang, startersFor, translate, type Key, type Lang } from "./i18n";
+import { LangProvider } from "./I18nContext";
 import type { ChatMessage, ConversationStatus, Slot } from "./types";
 
 type Phase = "loading" | "consent" | "chat" | "error";
@@ -36,6 +38,11 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ packageId: string; name: string; slots: Slot[] } | null>(null);
+  const [lang, setLang] = useState<Lang>(() => asLang(navigator.language?.slice(0, 2)));
+  const t = (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   const listRef = useRef<HTMLOListElement>(null);
 
   const openChat = useCallback(async () => {
@@ -53,6 +60,7 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
       .startSession()
       .then(async (session) => {
         if (cancelled) return;
+        if (session.locale) setLang(asLang(session.locale));
         if (session.consented) await openChat();
         else setPhase("consent");
       })
@@ -105,12 +113,12 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
         setStatus(result.status);
       } catch {
         setStreaming(null);
-        setError("Your message didn't go through. Please try again.");
+        setError(translate(lang, "sendFailed"));
       } finally {
         setWaiting(false);
       }
     },
-    [api, conversationId],
+    [api, conversationId, lang],
   );
 
   const handoff = useCallback(async () => {
@@ -132,7 +140,7 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
         setPicker(null);
         setMessages((m) => [...m, message]);
       } catch {
-        setError("Sorry, that time was just taken. Please pick another.");
+        setError(t("slotTaken"));
       }
     },
     confirmHold: async (holdId) => {
@@ -160,6 +168,7 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
   const busy = waiting || streaming !== null;
 
   return (
+    <LangProvider lang={lang}>
     <div className="flex h-dvh flex-col overflow-hidden bg-surface font-sans sm:mx-auto sm:my-6 sm:h-[780px] sm:max-w-[400px] sm:rounded-[20px] sm:border sm:border-line sm:shadow-[0_16px_40px_rgba(29,24,32,0.14)]">
       <Header
         botName={cfg?.bot_name ?? "Assistant"}
@@ -168,12 +177,11 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
         staffName={staffName}
       />
 
-      {phase === "loading" && <p className="flex-1 p-4 text-sm text-muted">Connecting…</p>}
+      {phase === "loading" && <p className="flex-1 p-4 text-sm text-muted">{t("connecting")}</p>}
 
       {phase === "error" && (
         <p role="alert" className="m-4 rounded-xl bg-danger-soft p-3 text-sm text-danger">
-          We can&apos;t reach the assistant right now. For urgent help call{" "}
-          {cfg?.emergency_number ?? "995"}.
+          {t("unreachable", { number: cfg?.emergency_number ?? "995" })}
         </p>
       )}
 
@@ -181,6 +189,8 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
         <Consent
           config={cfg}
           busy={false}
+          initial={lang}
+          onLanguage={(code) => setLang(asLang(code))}
           onAgree={async (language) => {
             await api.consent(language);
             await openChat();
@@ -190,12 +200,12 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
 
       {phase === "chat" && (
         <>
-          <ol ref={listRef} aria-label="Messages" aria-live="polite" className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <ol ref={listRef} aria-label={t("messages")} aria-live="polite" className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
             {messages.length === 0 && cfg && (
               <>
                 <Bubble message={{ ...localMessage("assistant", cfg.greeting), created_at: null }} />
                 <li className="flex flex-wrap gap-2 self-start">
-                  {cfg.starters.map((s) => (
+                  {startersFor(lang, cfg.starters).map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -232,7 +242,7 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
             {streaming !== null && <Bubble message={localMessage("assistant", streaming)} streaming />}
             {status === "handed_off" && !staffName && (
               <li className="self-center rounded-full bg-canvas px-3 py-1 text-xs text-muted">
-                Connecting you to the patient service team…
+                {t("connectingTeam")}
               </li>
             )}
           </ol>
@@ -246,19 +256,19 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
           <form onSubmit={onSubmit} className="flex flex-col gap-2 border-t border-line bg-white p-3">
             <div className="flex items-center gap-2">
               <label htmlFor="chat-input" className="sr-only">
-                Message
+                {t("message")}
               </label>
               <input
                 id="chat-input"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Type a message…"
+                placeholder={t("placeholder")}
                 disabled={status === "closed"}
                 className="h-11 min-w-0 flex-1 rounded-xl border-[1.5px] border-line bg-surface px-3.5 text-sm text-ink focus:border-burgundy-500 focus:outline-none"
               />
               <button
                 type="submit"
-                aria-label="Send message"
+                aria-label={t("send")}
                 disabled={busy || !draft.trim()}
                 className="flex size-11 items-center justify-center rounded-xl bg-primary text-white disabled:bg-canvas disabled:text-muted"
               >
@@ -272,13 +282,14 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
                 disabled={status !== "open"}
                 className="underline disabled:no-underline disabled:opacity-60"
               >
-                Talk to a person
+                {t("talkToPerson")}
               </button>
-              <span>No medical advice · emergencies call {cfg?.emergency_number ?? "995"}</span>
+              <span>{t("disclaimer", { number: cfg?.emergency_number ?? "995" })}</span>
             </div>
           </form>
         </>
       )}
     </div>
+    </LangProvider>
   );
 }

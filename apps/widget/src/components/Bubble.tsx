@@ -1,4 +1,5 @@
 import { cn } from "@workspace/ui";
+import { useT } from "../I18nContext";
 import type { ChatMessage } from "../types";
 import { DocIcon } from "./icons";
 
@@ -8,6 +9,7 @@ function time(iso: string | null): string {
 }
 
 export function Bubble({ message, streaming = false }: { message: ChatMessage; streaming?: boolean }) {
+  const t = useT();
   if (message.role === "system") {
     return (
       <li className="self-center rounded-full bg-canvas px-3 py-1 text-xs text-muted">{message.text}</li>
@@ -17,7 +19,11 @@ export function Bubble({ message, streaming = false }: { message: ChatMessage; s
   const staff = message.cards.find((c) => c.type === "staff") as { name?: string } | undefined;
   return (
     <li className={cn("flex max-w-[85%] flex-col gap-1.5", mine ? "items-end self-end" : "self-start")}>
-      {staff?.name && <span className="text-xs font-medium text-muted">{staff.name} · Support team</span>}
+      {staff?.name && (
+        <span className="text-xs font-medium text-muted">
+          {staff.name} · {t("supportTeam")}
+        </span>
+      )}
       <div
         className={cn(
           "whitespace-pre-wrap px-3.5 py-2.5 text-sm leading-normal",
@@ -32,7 +38,7 @@ export function Bubble({ message, streaming = false }: { message: ChatMessage; s
         )}
       </div>
       {message.sources.length > 0 && (
-        <ul aria-label="Sources" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t("sources")} className="flex flex-wrap gap-1.5">
           {message.sources.map((s) => (
             <li key={s.id}>
               <span
@@ -52,8 +58,9 @@ export function Bubble({ message, streaming = false }: { message: ChatMessage; s
 }
 
 export function Typing() {
+  const t = useT();
   return (
-    <li aria-label="Assistant is typing" className="flex gap-1 self-start rounded-2xl border border-line bg-white px-4 py-3">
+    <li aria-label={t("typing")} className="flex gap-1 self-start rounded-2xl border border-line bg-white px-4 py-3">
       {[0, 150, 300].map((delay) => (
         <span
           key={delay}

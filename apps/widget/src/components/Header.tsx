@@ -1,4 +1,5 @@
 import { OnlineDot } from "@workspace/ui";
+import { useT } from "../I18nContext";
 
 export function Header({
   botName,
@@ -11,6 +12,7 @@ export function Header({
   online: boolean;
   staffName?: string | null;
 }) {
+  const t = useT();
   const initial = (staffName ?? botName).charAt(0).toUpperCase();
   return (
     <header className="flex items-center gap-3 bg-primary px-4 py-3.5 text-primary-foreground">
@@ -26,11 +28,11 @@ export function Header({
         </h1>
         <span className="flex items-center gap-1.5 text-xs">
           {staffName ? (
-            <>{staffName} from the patient service team</>
+            <>{t("fromTeam", { name: staffName })}</>
           ) : (
             <>
               <OnlineDot online={online} />
-              {online ? "Online" : "Offline"} · English, 中文, Melayu, தமிழ், Indonesia
+              {online ? t("online") : t("offline")} · English, 中文, Melayu, தமிழ், Indonesia
             </>
           )}
         </span>
