@@ -56,11 +56,14 @@
   --color-primary: var(--color-burgundy-700);
   --color-primary-hover: var(--color-burgundy-800);
   --color-primary-foreground: #ffffff;
-  --color-sidebar: var(--color-burgundy-900);
+  --color-sidebar: var(--color-burgundy-950);
   --color-avatar: var(--color-burgundy-200);
   --color-avatar-foreground: var(--color-burgundy-950);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-text: #c4b0ba;
+  --color-sidebar-active: var(--color-burgundy-800);
   --color-success: var(--color-emerald-600);
   --color-online: var(--color-emerald-400);
   --color-tag: var(--color-plum-100);

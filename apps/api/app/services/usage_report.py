@@ -51,6 +51,8 @@ async def summary(
 
     month = [e for e in events if aware(e.created_at) >= start]
     tokens_month = sum(e.prompt_tokens + e.completion_tokens for e in month)
+    # Only usage tied to a conversation counts towards the per-conversation average.
+    chat_tokens = sum(e.prompt_tokens + e.completion_tokens for e in month if e.conversation_id)
     cost_month = sum((e.cost_usd for e in month), Decimal("0"))
 
     by_day: dict[date, dict[str, Any]] = {}
@@ -128,9 +130,9 @@ async def summary(
             "tokens": tokens_month,
             "cost": f"{cost_month:.4f}",
             "conversations": int(conversations),
-            "avg_tokens_per_conversation": int(tokens_month / conversations)
-            if conversations
-            else 0,
+            "avg_tokens_per_conversation": (
+                int(chat_tokens / conversations) if conversations else 0
+            ),
             "avg_reply_seconds": round(float(latency) / 1000, 2) if latency else None,
         },
         "budget": {

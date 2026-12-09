@@ -1,50 +1,64 @@
-import { Card } from "@workspace/ui";
-import { NavLink, Navigate, Route, Routes } from "react-router";
-import { routes, type AdminRoute } from "./routes";
+import type { ReactNode } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { useAuth } from "./auth";
+import { Layout } from "./components/Layout";
+import { NAV } from "./nav";
+import { Appointments } from "./pages/Appointments";
+import { ChatWidgetSettings } from "./pages/ChatWidgetSettings";
+import { FollowUps } from "./pages/FollowUps";
+import { Inbox } from "./pages/Inbox";
+import { KnowledgeBase } from "./pages/KnowledgeBase";
+import { Login } from "./pages/Login";
+import { Models } from "./pages/Models";
+import { Packages } from "./pages/Packages";
+import { PatientDetail, Patients } from "./pages/Patients";
+import { ScheduleView } from "./pages/Schedule";
+import { Team } from "./pages/Team";
+import { Tickets } from "./pages/Tickets";
+import { Usage } from "./pages/Usage";
 
-function Placeholder({ route }: { route: AdminRoute }) {
-  return (
-    <section>
-      <h1 className="mb-4 text-2xl font-semibold text-gray-900">{route.label}</h1>
-      <Card>
-        <p className="text-gray-600">{route.description}</p>
-        <p className="mt-2 text-sm text-gray-400">Not built yet.</p>
-      </Card>
-    </section>
-  );
+function Guard({ path, children }: { path: string; children: ReactNode }) {
+  const { can } = useAuth();
+  const item = NAV.find((n) => n.path === path);
+  if (item && !can(...item.roles)) return <p className="text-sm text-muted">Your role can&apos;t open this page.</p>;
+  return <>{children}</>;
 }
 
 export function App() {
+  const { me, loading } = useAuth();
+  if (loading) return <p className="p-8 text-sm text-muted">Loading…</p>;
+  if (!me) {
+    return (
+      <Routes>
+        <Route path="*" element={<Login />} />
+      </Routes>
+    );
+  }
+  const pages: [string, ReactNode][] = [
+    ["inbox", <Inbox />],
+    ["inbox/:conversationId", <Inbox />],
+    ["appointments", <Appointments />],
+    ["schedule", <ScheduleView />],
+    ["packages", <Packages />],
+    ["tickets", <Tickets />],
+    ["follow-ups", <FollowUps />],
+    ["patients", <Patients />],
+    ["patients/:userId", <PatientDetail />],
+    ["knowledge-base", <KnowledgeBase />],
+    ["usage", <Usage />],
+    ["models", <Models />],
+    ["chat-widget", <ChatWidgetSettings />],
+    ["team", <Team />],
+  ];
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      <aside className="w-60 shrink-0 bg-sidebar text-burgundy-50">
-        <div className="px-5 py-6 text-lg font-semibold">AI Agent Admin</div>
-        <nav aria-label="Main">
-          <ul>
-            {routes.map((r) => (
-              <li key={r.path}>
-                <NavLink
-                  to={`/${r.path}`}
-                  className={({ isActive }) =>
-                    `block px-5 py-2 text-sm hover:bg-burgundy-800 ${isActive ? "bg-burgundy-700 font-medium text-white" : ""}`
-                  }
-                >
-                  {r.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
-      <main className="flex-1 p-8">
-        <Routes>
-          <Route index element={<Navigate to="/inbox" replace />} />
-          {routes.map((r) => (
-            <Route key={r.path} path={r.path} element={<Placeholder route={r} />} />
-          ))}
-          <Route path="*" element={<p>Page not found.</p>} />
-        </Routes>
-      </main>
-    </div>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Navigate to="/inbox" replace />} />
+        {pages.map(([path, element]) => (
+          <Route key={path} path={path} element={<Guard path={path.split("/")[0]}>{element}</Guard>} />
+        ))}
+        <Route path="*" element={<p className="text-sm text-muted">Page not found.</p>} />
+      </Route>
+    </Routes>
   );
 }
