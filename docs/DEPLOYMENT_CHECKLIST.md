@@ -51,7 +51,7 @@ This is a demo/portfolio project, so the content is the fictional seed data in `
       and languages, schedules, staff, sample customers and chats.
 - [ ] ⚠ Review the **knowledge-base FAQs** (MediSave, MediShield Life, Integrated Shield, CHAS,
       international patients) — keep them clearly marked as simplified demo summaries.
-- [ ] Bot persona (Mira): name, icon, tone, greeting and starter questions — OK as designed?
+- [ ] Bot persona (Jane Doe): name, icon, tone, greeting and starter questions — OK as designed?
 - [ ] Make the "fictional demo" notice visible on the widget page and admin sign-in.
 
 ## 5. Legal, privacy and safety (Singapore)

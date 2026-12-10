@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { Empty, PageHeader, StatusBadge, Table, Tabs } from "../components/ui";
 import { formatDate } from "../format";
 import type { FollowUp } from "../types";
@@ -14,6 +15,7 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function FollowUps() {
+  const bot = useBotName();
   const [view, setView] = useState<"upcoming" | "staff" | "done">("upcoming");
   const items = useQuery({ queryKey: ["follow-ups"], queryFn: () => api.get<FollowUp[]>("/api/follow-ups") });
   const all = items.data ?? [];
@@ -24,7 +26,7 @@ export function FollowUps() {
     <>
       <PageHeader
         title="Follow-ups"
-        description="Reminders Mira schedules before and after each visit, and tasks for the team. Messages are created when an appointment is booked."
+        description={`Reminders ${bot} schedules before and after each visit, and tasks for the team. Messages are created when an appointment is booked.`}
       />
       <div className="mb-4">
         <Tabs

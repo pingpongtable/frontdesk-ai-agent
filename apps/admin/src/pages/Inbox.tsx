@@ -3,6 +3,7 @@ import { Button, cn } from "@workspace/ui";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { useAuth } from "../auth";
 import { Avatar, ErrorNote, StatusBadge, Tabs, Tag } from "../components/ui";
 import { LANGUAGE_LABELS, formatDate } from "../format";
@@ -42,13 +43,13 @@ function ListItem({ c, active }: { c: ConversationItem; active: boolean }) {
   );
 }
 
-function MessageView({ m }: { m: Message }) {
+function MessageView({ m, bot }: { m: Message; bot: string }) {
   if (m.role === "system") {
     return <li className="self-center rounded-full bg-canvas px-3 py-1 text-xs text-muted">{m.text} · {formatDate(m.created_at)}</li>;
   }
   const mine = m.role === "user";
   const staff = m.cards.find((c) => c.type === "staff") as { name?: string } | undefined;
-  const who = mine ? "Patient" : m.role === "staff" ? (staff?.name ?? "Staff") : "Mira (bot)";
+  const who = mine ? "Patient" : m.role === "staff" ? (staff?.name ?? "Staff") : `${bot} (bot)`;
   return (
     <li className={cn("flex max-w-[78%] flex-col gap-1.5", mine ? "self-start" : "self-end items-end")}>
       <span className="text-xs font-medium text-muted">
@@ -93,6 +94,7 @@ function MessageView({ m }: { m: Message }) {
 
 function Conversation({ id }: { id: string }) {
   const { me } = useAuth();
+  const bot = useBotName();
   const qc = useQueryClient();
   const [draft, setDraft] = useState("");
   const detail = useQuery({
@@ -171,7 +173,7 @@ function Conversation({ id }: { id: string }) {
       )}
       <ol aria-label="Messages" className="flex flex-1 flex-col gap-3 overflow-y-auto p-5">
         {c.messages.map((m) => (
-          <MessageView key={m.id} m={m} />
+          <MessageView key={m.id} m={m} bot={bot} />
         ))}
       </ol>
       <ErrorNote error={action.error ?? reply.error} />

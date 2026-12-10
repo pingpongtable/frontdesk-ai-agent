@@ -6,9 +6,9 @@ import type { ChatMessage, Slot } from "./types";
 
 const config = {
   business: "Prominence Hospital",
-  bot_name: "Mira",
+  bot_name: "Jane Doe",
   icon: null,
-  greeting: "Hi, I'm Mira.",
+  greeting: "Hi, I'm Jane Doe.",
   languages: [
     { code: "en", label: "English" },
     { code: "zh", label: "中文" },
@@ -143,7 +143,7 @@ describe("chat widget", () => {
     fireEvent.click(await screen.findByRole("button", { name: "中文" }));
     fireEvent.click(screen.getByRole("button", { name: "同意并开始聊天" }));
     await waitFor(() => expect(api.consent).toHaveBeenCalledWith("zh"));
-    expect(await screen.findByText("Hi, I'm Mira.")).toBeInTheDocument();
+    expect(await screen.findByText("Hi, I'm Jane Doe.")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("消息"), { target: { value: "Do I need to fast?" } });
     fireEvent.click(screen.getByRole("button", { name: "发送消息" }));

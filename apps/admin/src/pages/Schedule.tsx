@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, cn } from "@workspace/ui";
 import { useMemo, useState } from "react";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { useAuth } from "../auth";
 import { Empty, ErrorNote, Notice, PageHeader, Panel, Select, Table, TextInput } from "../components/ui";
 import type { Clinic, Closure, Doctor, Schedule, Slot } from "../types";
@@ -19,6 +20,7 @@ function mondayOf(d: Date): Date {
 }
 
 function WeekGrid({ doctors }: { doctors: Doctor[] }) {
+  const bot = useBotName();
   const [start, setStart] = useState(() => mondayOf(new Date()));
   const [doctorId, setDoctorId] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -136,7 +138,7 @@ function WeekGrid({ doctors }: { doctors: Doctor[] }) {
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-muted">Each cell is booked / capacity at that start time. Mira only offers open cells.</p>
+          <p className="mt-2 text-xs text-muted">Each cell is booked / capacity at that start time. {bot} only offers open cells.</p>
         </div>
       )}
     </Panel>

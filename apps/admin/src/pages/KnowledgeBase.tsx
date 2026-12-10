@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { Empty, ErrorNote, PageHeader, Panel, StatusBadge, Table, Tabs, TextArea, TextInput } from "../components/ui";
 import { formatDate } from "../format";
 import type { KbDocument } from "../types";
@@ -177,6 +178,7 @@ function TestQuestion() {
 const TYPE_LABEL: Record<string, string> = { file: "File", image: "Image", text: "Manual entry", url: "URL" };
 
 export function KnowledgeBase() {
+  const bot = useBotName();
   const qc = useQueryClient();
   const [kind, setKind] = useState<Kind>("all");
   const [adding, setAdding] = useState(false);
@@ -193,7 +195,7 @@ export function KnowledgeBase() {
     <>
       <PageHeader
         title="Knowledge base"
-        description="Everything Mira may answer from. Answers without a source here are never sent, and Mira never gives a diagnosis."
+        description={`Everything ${bot} may answer from. Answers without a source here are never sent, and ${bot} never gives a diagnosis.`}
         actions={
           <>
             <Button variant="secondary" onClick={() => reindexAll.mutate()} disabled={reindexAll.isPending}>

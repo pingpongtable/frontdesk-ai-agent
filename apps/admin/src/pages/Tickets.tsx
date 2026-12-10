@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { Empty, ErrorNote, PageHeader, Panel, Select, StatusBadge, Table, Tabs, TextArea } from "../components/ui";
 import { formatDate } from "../format";
 import type { Account, Ticket } from "../types";
@@ -62,6 +63,7 @@ function TicketPanel({ t, staff, onClose }: { t: Ticket; staff: Account[]; onClo
 }
 
 export function Tickets() {
+  const bot = useBotName();
   const [view, setView] = useState<View>("open");
   const [selected, setSelected] = useState<string | null>(null);
   const tickets = useQuery({ queryKey: ["tickets"], queryFn: () => api.get<Ticket[]>("/api/tickets") });
@@ -73,7 +75,7 @@ export function Tickets() {
   const current = all.find((t) => t.id === selected);
   return (
     <>
-      <PageHeader title="Tickets" description="Complaints Mira escalated, and issues your team opened." />
+      <PageHeader title="Tickets" description={`Complaints ${bot} escalated, and issues your team opened.`} />
       {current && (
         <div className="mb-6">
           <TicketPanel t={current} staff={staff.data ?? []} onClose={() => setSelected(null)} />

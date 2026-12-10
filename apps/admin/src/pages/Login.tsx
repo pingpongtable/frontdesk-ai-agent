@@ -2,11 +2,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@workspace/ui";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { useBotName } from "../useBotName";
 import { useAuth } from "../auth";
 import { ErrorNote, TextInput } from "../components/ui";
 
 export function Login() {
   const { login } = useAuth();
+  const bot = useBotName();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function Login() {
         <div className="max-w-md">
           <h2 className="font-display text-4xl font-semibold leading-tight">Help every patient book, prepare and pay, in their own language.</h2>
           <p className="mt-4 text-sidebar-text">
-            Mira answers from Prominence&apos;s own guides. It never gives a diagnosis, and when it isn&apos;t sure it brings in the patient service team.
+            {installed.data ? bot : "The assistant"} answers from Prominence&apos;s own guides. It never gives a diagnosis, and when it isn&apos;t sure it brings in the patient service team.
           </p>
         </div>
         <p className="text-xs text-sidebar-text">Fictional demo hospital · built on the open-source agent (MIT)</p>

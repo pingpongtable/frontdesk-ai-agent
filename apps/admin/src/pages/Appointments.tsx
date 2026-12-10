@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { Empty, ErrorNote, PageHeader, Panel, Select, Stat, StatusBadge, Table, Tabs, TextInput } from "../components/ui";
 import { LANGUAGE_LABELS } from "../format";
 import type { AppointmentRow, Customer, Package, Slot } from "../types";
@@ -92,6 +93,7 @@ function ageOf(dob: string): number {
 }
 
 function Detail({ row, onClose }: { row: AppointmentRow; onClose: () => void }) {
+  const bot = useBotName();
   const qc = useQueryClient();
   const [newSlot, setNewSlot] = useState("");
   const done = () => {
@@ -116,7 +118,7 @@ function Detail({ row, onClose }: { row: AppointmentRow; onClose: () => void }) 
           ["Doctor", `${row.doctor.name} · ${row.clinic}`],
           ["Add-ons", row.add_ons.join(", ") || "—"],
           ["Total", row.total],
-          ["Booked via", row.source === "chat" ? "Chat with Mira" : `Staff${row.created_by ? ` (${row.created_by})` : ""}`],
+          ["Booked via", row.source === "chat" ? `Chat with ${bot}` : `Staff${row.created_by ? ` (${row.created_by})` : ""}`],
           ["Contact", [row.customer.phone, row.customer.email].filter(Boolean).join(" · ") || "—"],
           ["Language", row.customer.locale ? (LANGUAGE_LABELS[row.customer.locale] ?? row.customer.locale) : "—"],
         ].map(([k, v]) => (
@@ -187,6 +189,7 @@ function Detail({ row, onClose }: { row: AppointmentRow; onClose: () => void }) 
 }
 
 export function Appointments() {
+  const bot = useBotName();
   const [status, setStatus] = useState<Filter>("");
   const [q, setQ] = useState("");
   const [from, setFrom] = useState("");
@@ -204,7 +207,7 @@ export function Appointments() {
     <>
       <PageHeader
         title="Appointments"
-        description="Every screening appointment, booked by Mira or your team."
+        description={`Every screening appointment, booked by ${bot} or your team.`}
         actions={<Button onClick={() => setCreating(true)}>New appointment</Button>}
       />
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

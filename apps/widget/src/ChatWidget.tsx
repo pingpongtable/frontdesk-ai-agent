@@ -43,6 +43,9 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  useEffect(() => {
+    if (config.data) document.title = `Chat with ${config.data.bot_name} — ${config.data.business}`;
+  }, [config.data]);
   const listRef = useRef<HTMLOListElement>(null);
 
   const openChat = useCallback(async () => {

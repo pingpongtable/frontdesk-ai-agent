@@ -333,7 +333,7 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     ),
     "small_talk": re.compile(
         r"^(hi|hello|hey|thanks?|thank you|good (morning|afternoon|evening))"
-        r"( there| mira| team)?[!. ]*$|"
+        r"( there| team| [a-z]+( [a-z]+)?)?[!. ]*$|"
         r"^(你好|谢谢|terima kasih|halo|selamat (pagi|siang|petang)|வணக்கம்|நன்றி)[!.。 ]*$",
         re.I,
     ),

@@ -195,7 +195,7 @@ async def test_agent_settings_and_widget_starters(client: AsyncClient) -> None:
     r = await client.put(
         "/api/agent-config", headers=owner,
         json={
-            "bot_name": "Mira", "starters": ["Book a screening", " "],
+            "bot_name": "Jane Doe", "starters": ["Book a screening", " "],
             "fallback_models": ["openai/gpt-4o-mini", ""], "monthly_token_budget": 1000,
             "alert_percent": 75, "allowed_domains": ["moh.gov.sg"], "handoff_confidence": 0.7,
             "extra_instructions": "Be warm.",
@@ -206,7 +206,7 @@ async def test_agent_settings_and_widget_starters(client: AsyncClient) -> None:
         "openai/gpt-4o-mini"
     ]
     config = (await client.get("/api/widget/config")).json()
-    assert config["bot_name"] == "Mira" and config["starters"] == ["Book a screening"]
+    assert config["bot_name"] == "Jane Doe" and config["starters"] == ["Book a screening"]
 
 
 async def test_usage_summary_budget_and_import(client: AsyncClient) -> None:

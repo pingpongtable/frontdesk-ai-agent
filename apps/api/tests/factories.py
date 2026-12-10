@@ -15,7 +15,7 @@ async def workspace(session: AsyncSession, **config: object) -> m.Workspace:
     session.add(
         m.AgentConfig(
             workspace_id=ws.id,
-            bot_name="Mira",
+            bot_name="Jane Doe",
             primary_model="primary/model",
             fallback_models=["fallback/model"],
             **config,

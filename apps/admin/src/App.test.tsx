@@ -46,7 +46,7 @@ describe("admin app", () => {
   it("signs in and lands on the inbox", async () => {
     let signedIn = false;
     mockApi({
-      "GET /api/widget/config": () => ({ bot_name: "Mira" }),
+      "GET /api/widget/config": () => ({ bot_name: "Jane Doe" }),
       "POST /api/auth/login": () => {
         signedIn = true;
         return { access_token: "token" };

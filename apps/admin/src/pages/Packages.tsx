@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@workspace/ui";
 import { useState } from "react";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { Empty, ErrorNote, PageHeader, Panel, Select, StatusBadge, Table, TextArea, TextInput, Toggle } from "../components/ui";
 import type { AddOn, Package } from "../types";
 
@@ -31,6 +32,7 @@ const blank: Draft = {
 const num = (v: string) => (v.trim() ? Number(v) : null);
 
 function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }) {
+  const bot = useBotName();
   const qc = useQueryClient();
   const [d, setD] = useState(initial);
   const set = (k: keyof Draft, v: string | boolean) => setD({ ...d, [k]: v });
@@ -73,7 +75,7 @@ function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }
         <div className="md:col-span-2">
           <TextArea label="Preparation" hint="Sent with the booking confirmation and the fasting reminder." value={d.preparation ?? ""} onChange={(e) => set("preparation", e.target.value)} />
         </div>
-        <Toggle label="Active" hint="Patients can book it and Mira offers it." checked={d.is_active} onChange={(v) => set("is_active", v)} />
+        <Toggle label="Active" hint={`Patients can book it and ${bot} offers it.`} checked={d.is_active} onChange={(v) => set("is_active", v)} />
       </div>
       <div className="mt-4 flex gap-2">
         <Button onClick={() => save.mutate()} disabled={!d.name || !d.price || save.isPending}>
@@ -145,6 +147,7 @@ function AddOnForm({ packages, onDone }: { packages: Package[]; onDone: () => vo
 }
 
 export function Packages() {
+  const bot = useBotName();
   const qc = useQueryClient();
   const packages = useQuery({ queryKey: ["packages"], queryFn: () => api.get<Package[]>("/api/packages") });
   const addOns = useQuery({ queryKey: ["add-ons"], queryFn: () => api.get<AddOn[]>("/api/add-ons") });
@@ -159,7 +162,7 @@ export function Packages() {
     <>
       <PageHeader
         title="Packages"
-        description="Screening and check-up packages patients can book. Mira only offers active ones, with today's prices and open slots."
+        description={`Screening and check-up packages patients can book. ${bot} only offers active ones, with today's prices and open slots.`}
         actions={
           <>
             <Button variant="secondary" onClick={() => setNewAddOn(true)}>

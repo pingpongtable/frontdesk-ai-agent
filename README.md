@@ -13,7 +13,7 @@ emergency, prompt injection, "is this answer supported by the sources?"), and an
 
 > [!IMPORTANT]
 > **This is a demo.** It is set up for **Prominence Hospital**, a *fictional* health-screening
-> centre in Singapore with an assistant called **Mira**. The hospital, doctors, packages, prices,
+> centre in Singapore with an assistant called **Jane Doe**. The hospital, doctors, packages, prices,
 > patients and chats are invented, and the insurance and scheme summaries are simplified. It is
 > not a real hospital, and the assistant does not give medical advice.
 

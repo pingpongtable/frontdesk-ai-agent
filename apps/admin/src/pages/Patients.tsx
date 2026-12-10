@@ -3,12 +3,14 @@ import { Button } from "@workspace/ui";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
+import { useBotName } from "../useBotName";
 import { useAuth } from "../auth";
 import { Avatar, Empty, ErrorNote, Notice, PageHeader, Panel, Select, StatusBadge, Table, Tag, TextArea, TextInput } from "../components/ui";
 import { LANGUAGE_LABELS, formatDate } from "../format";
 import type { AppointmentRow, Customer } from "../types";
 
 export function Patients() {
+  const bot = useBotName();
   const [q, setQ] = useState("");
   const [language, setLanguage] = useState("");
   const [tag, setTag] = useState("");
@@ -19,7 +21,7 @@ export function Patients() {
   });
   return (
     <>
-      <PageHeader title="Patients" description="Everyone who has chatted with Mira or booked. Patients are created the first time they chat, after PDPA consent." />
+      <PageHeader title="Patients" description={`Everyone who has chatted with ${bot} or booked. Patients are created the first time they chat, after PDPA consent.`} />
       <div className="mb-4 grid gap-3 md:grid-cols-4">
         <TextInput label="Search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, email or phone" />
         <Select label="Language" value={language} onChange={(e) => setLanguage(e.target.value)}>
@@ -77,6 +79,7 @@ interface Detail {
 }
 
 export function PatientDetail() {
+  const bot = useBotName();
   const { userId } = useParams();
   const navigate = useNavigate();
   const { can } = useAuth();
@@ -186,7 +189,7 @@ export function PatientDetail() {
                   <td>
                     <StatusBadge status={a.status} />
                   </td>
-                  <td>{a.source === "chat" ? "Mira" : (a.created_by ?? "Staff")}</td>
+                  <td>{a.source === "chat" ? bot : (a.created_by ?? "Staff")}</td>
                 </tr>
               ))}
             </Table>
