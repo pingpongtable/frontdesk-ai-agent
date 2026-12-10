@@ -5,6 +5,7 @@ router -> grounding check (retry once, then hand off) -> persist reply with sour
 cards, model, tokens and latency.
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -13,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import httpx
 from openai import AsyncOpenAI
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart, UserPromptPart
 from sqlmodel import col, select
@@ -32,8 +34,14 @@ from app.agent.classifier import (
 from app.agent.context import TurnContext
 from app.agent.embeddings import Embedder, HashEmbedder, OpenAICompatibleEmbedder
 from app.agent.llm import ModelFactory, model_factory
-from app.agent.model_router import AllModelsFailed, BudgetExhausted, ModelRouter, UsageSink
-from app.agent.skills import SKILLS, Skill, SkillReply
+from app.agent.model_router import (
+    AllModelsFailed,
+    BudgetExhausted,
+    ModelCall,
+    ModelRouter,
+    UsageSink,
+)
+from app.agent.skills import SKILLS, Skill, SkillReply, parse_reply, passages_block
 from app.config import Settings
 from app.models import (
     AgentConfig,
@@ -46,7 +54,7 @@ from app.models import (
     SlotHold,
     Workspace,
 )
-from app.services import contacts, usage
+from app.services import contacts, kb, usage
 from app.services.booking import now
 
 log = logging.getLogger(__name__)
@@ -137,6 +145,27 @@ class ChatEngine:
             return False, [f"confidence {check.confidence:.2f} below hand-off threshold"]
         return check.grounded, check.unsupported_claims
 
+    def _start_embedding(self, ctx: TurnContext, text: str) -> asyncio.Task[list[float]]:
+        """Embed the question while triage runs; only the network call, no database."""
+
+        async def embed() -> list[float]:
+            vectors, tokens = await self.embedder.embed([text])
+            if tokens:
+                await ctx.record_usage("embedding", ModelCall(self.embedder.model, tokens, 0, 0))
+            return vectors[0]
+
+        return asyncio.create_task(embed())
+
+    async def _prepare_passages(self, ctx: TurnContext, query: asyncio.Task[list[float]]) -> None:
+        try:
+            vector = await query
+            found = await kb.search(ctx.session, ctx.workspace.id, vector, self.settings.kb_top_k)
+        except Exception as exc:
+            log.warning("knowledge search failed: %s", exc)
+            found = []
+        found += await kb.catalog_passages(ctx.session, ctx.workspace.id)
+        ctx.passages = {f"S{i}": p for i, p in enumerate(found, start=1)}
+
     # ------------------------------------------------------------ the turn
 
     async def handle(
@@ -178,6 +207,7 @@ class ChatEngine:
             embedder=self.embedder,
         )
         history = await self._history(session, conversation, user_msg)
+        query = self._start_embedding(ctx, text)
         triage = await self._triage(ctx, text, history)
         flags = keyword_flags(text)
         ctx.language = triage.language if triage.confidence >= 0.3 else detect_language(text)
@@ -221,6 +251,8 @@ class ChatEngine:
                     f"{text}\n\n(The customer confirms the held booking, hold_id={active_hold.id}.)"
                 )
             intent = skill
+            if skill == "knowledge":
+                await self._prepare_passages(ctx, query)
             (
                 reply_text,
                 model_name,
@@ -231,6 +263,8 @@ class ChatEngine:
             if skill == "complaint":
                 ctx.handoff = True
 
+        if not query.done():
+            query.cancel()
         reply = Message(
             conversation_id=conversation.id,
             role=MessageRole.assistant,
@@ -245,8 +279,7 @@ class ChatEngine:
         )
         session.add(reply)
         await session.flush()
-        for event in ctx.usage_events:
-            event.message_id = reply.id
+        await ctx.flush_usage(reply.id)
         if ctx.handoff:
             conversation.status = ConversationStatus.handed_off
             session.add(
@@ -287,7 +320,8 @@ class ChatEngine:
             await ctx.record_usage("chat", call)
 
         tokens_in = tokens_out = 0
-        prompt = text
+        context = f"\n\n{passages_block(ctx)}" if skill == "knowledge" else ""
+        prompt = text + context
         try:
             for attempt in range(2):
                 result = await router.run(
@@ -300,7 +334,7 @@ class ChatEngine:
                 )
                 tokens_in += result.call.input_tokens
                 tokens_out += result.call.output_tokens
-                reply = result.output
+                reply = parse_reply(result.output, expects_sources=skill == "knowledge")
                 if skill != "knowledge":
                     return reply.text, result.call.model, [], tokens_in, tokens_out
                 if not reply.sure:
@@ -323,7 +357,7 @@ class ChatEngine:
                     prompt = (
                         f"{text}\n\n(Your previous answer was not supported by the passages: "
                         f"{'; '.join(problems)[:500]}. Answer again strictly from the passages, "
-                        "cite their ids, or set sure=false.)"
+                        f"cite their labels, or set sure=false.){context}"
                     )
             ctx.handoff = True
             return g.say(g.NOT_SURE, ctx.language), "guardrail", [], tokens_in, tokens_out
@@ -353,9 +387,12 @@ async def test_question(
         embedder=engine.embedder,
         dry_run=True,
     )
+    query = engine._start_embedding(ctx, question)
     triage = await engine._triage(ctx, question, [])
     ctx.language = triage.language
     if triage.medical_advice or triage.emergency or keyword_flags(question)["emergency"]:
+        query.cancel()
+        await ctx.flush_usage()
         return {
             "answer": g.say(g.MEDICAL, ctx.language),
             "outcome": "guardrail",
@@ -364,7 +401,9 @@ async def test_question(
             "model": "guardrail",
             "seconds": round(time.perf_counter() - started, 2),
         }
+    await engine._prepare_passages(ctx, query)
     text, model, sources, _, _ = await engine._run_skill(ctx, "knowledge", question, [])
+    await ctx.flush_usage()
     outcome = "answered" if sources else ("handoff" if ctx.handoff else "not_sure")
     return {
         "answer": text,
@@ -392,11 +431,19 @@ def build_engine(settings: Settings) -> ChatEngine:
         )
 
     key = settings.openrouter_api_key.get_secret_value() if settings.openrouter_api_key else ""
-    client = AsyncOpenAI(base_url=settings.openrouter_base_url, api_key=key or "missing")
+
+    http = httpx.AsyncClient(timeout=settings.triage_timeout_seconds)
 
     def classifiers(sink: UsageSink | None) -> Classifier:
         return FallbackClassifier(
-            JevClassifier(client, settings.triage_model, settings.triage_timeout_seconds, sink),
+            JevClassifier(
+                http,
+                settings.triage_model,
+                settings.triage_decisions_url,
+                key,
+                settings.triage_timeout_seconds,
+                sink,
+            ),
             LLMClassifier(
                 factory, settings.triage_fallback_model, settings.triage_timeout_seconds, sink
             ),

@@ -1,6 +1,5 @@
 """Builds chat models: OpenRouter models in live mode, a deterministic local stand-in offline."""
 
-import json
 import re
 from collections.abc import Callable
 from typing import Any
@@ -24,7 +23,7 @@ from app.config import Settings
 ModelFactory = Callable[[str], Model]
 
 # Tools the offline model calls once per turn to "look things up" before answering.
-_OFFLINE_LOOKUP_TOOLS = ("search_knowledge_base", "search_packages")
+_OFFLINE_LOOKUP_TOOLS = ("search_packages",)
 
 
 def openrouter_factory(settings: Settings) -> ModelFactory:
@@ -63,9 +62,25 @@ def _tool_results_since_user(messages: list[ModelMessage]) -> list[Any]:
     return results
 
 
+_PASSAGE = re.compile(r"\[(S\d+)\] ([^\n]*)\n(.*?)(?=\n\n\[S\d+\]|\Z)", re.S)
+
+
 def offline_reply(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-    """Deterministic stand-in for a chat model: look up once, then answer from what it found."""
+    """Deterministic stand-in for a chat model: answer from passages in the prompt, or look
+    up once with a search tool, then answer from what it found."""
     user_text = _last_user_text(messages)
+    passages = _PASSAGE.findall(user_text)
+    if passages:
+        label, _title, content = passages[0]
+        content = re.sub(r"^#+\s.*\n+", "", content).strip()
+        return _respond(
+            info,
+            {
+                "text": f"Here's what I found: {content[:400]}",
+                "source_ids": [p[0] for p in passages[:2]],
+                "sure": True,
+            },
+        )
     results = _tool_results_since_user(messages)
     lookup = [t for t in info.function_tools if t.name in _OFFLINE_LOOKUP_TOOLS]
     if not results and lookup:
@@ -91,9 +106,17 @@ def offline_reply(messages: list[ModelMessage], info: AgentInfo) -> ModelRespons
     else:
         output = {"text": "Happy to help! What would you like to know?", "source_ids": []}
 
+    return _respond(info, output)
+
+
+def _respond(info: AgentInfo, output: dict[str, Any]) -> ModelResponse:
+    """Reply the way the agent expects: an output tool call, or plain text with the
+    ``SOURCES:`` line the skills use."""
     if info.output_tools:
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, output)])
-    return ModelResponse(parts=[TextPart(json.dumps(output))])
+    ids = output.get("source_ids") or []
+    sources = ", ".join(ids) if ids else "none"
+    return ModelResponse(parts=[TextPart(f"{output['text']}\nSOURCES: {sources}")])
 
 
 def offline_factory(_: Settings | None = None) -> ModelFactory:

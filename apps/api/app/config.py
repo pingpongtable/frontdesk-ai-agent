@@ -11,7 +11,7 @@ DEFAULT_MODEL_PRICES: dict[str, tuple[float, float]] = {
     "anthropic/claude-3.5-haiku": (0.8, 4.0),
     "openai/gpt-4o-mini": (0.15, 0.6),
     "google/gemini-2.5-flash-lite": (0.1, 0.4),
-    "typesafe/jev-1.13": (0.1, 0.4),
+    "typesafe/jev-1.13": (0.042, 0.0),
     "openai/text-embedding-3-small": (0.02, 0.0),
 }
 
@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     model_timeout_seconds: float = 30.0
     # Structured classifier (triage + grounding). Jev first, then a small general LLM.
     triage_model: str = "typesafe/jev-1.13"
+    triage_decisions_url: str = "https://openrouter.ai/api/alpha/decisions"
     triage_fallback_model: str = "openai/gpt-4o-mini"
     triage_timeout_seconds: float = 10.0
     embedding_model: str = "openai/text-embedding-3-small"

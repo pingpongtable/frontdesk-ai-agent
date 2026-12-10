@@ -9,7 +9,7 @@ from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.agent.embeddings import Embedder, cosine
-from app.models import DocumentStatus, KbChunk, KbDocument
+from app.models import DocumentStatus, KbChunk, KbDocument, Package
 
 
 @dataclass
@@ -115,3 +115,27 @@ async def search(
     ]
     scored.sort(key=lambda p: p.score, reverse=True)
     return scored[:top_k]
+
+
+async def catalog_passages(session: AsyncSession, workspace_id: uuid.UUID) -> list[Passage]:
+    """Active packages as passages, so answers about a package's price, inclusions or
+    preparation can cite the catalogue itself."""
+    packages = (
+        await session.exec(
+            select(Package).where(Package.workspace_id == workspace_id, Package.is_active)
+        )
+    ).all()
+    out = []
+    for p in packages:
+        parts = [f"{p.name}: {p.currency} {p.price:.2f}"]
+        if p.duration_minutes:
+            parts.append(f"About {p.duration_minutes} minutes.")
+        for label, value in (
+            ("Includes", p.description),
+            ("Preparation", p.preparation),
+            ("Who it is for", p.eligibility),
+        ):
+            if value:
+                parts.append(f"{label}: {value}")
+        out.append(Passage(p.id, p.id, f"Package: {p.name}", " ".join(parts), 1.0))
+    return out

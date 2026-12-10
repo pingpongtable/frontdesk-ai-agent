@@ -1,9 +1,17 @@
 """The turn pipeline with scripted models: guardrails, routing, grounding retry, handoff."""
 
+import re
 from typing import Any
 
 import pytest
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from pydantic_ai.models import Model
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlmodel import select
@@ -35,30 +43,26 @@ class Scripted:
 
 
 class ScriptedModel:
-    """Looks things up with the first lookup tool, then answers citing what it found."""
+    """Answers citing the first passage label it finds in the prompt."""
 
     def __init__(self, text: str = "Essential costs SGD 188.") -> None:
         self.text = text
         self.tools_seen: list[list[str]] = []
+        self.prompts: list[str] = []
         self.answers = 0
 
     def __call__(self, name: str) -> Model:
         def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
             tools = [t.name for t in info.function_tools]
             self.tools_seen.append(tools)
-            last = messages[-1]
-            returns = [p for p in last.parts if isinstance(p, ToolReturnPart)]
-            if not returns and "search_knowledge_base" in tools:
-                return ModelResponse(
-                    parts=[ToolCallPart("search_knowledge_base", {"query": "price"})]
-                )
-            ids: list[str] = []
-            for r in returns:
-                if isinstance(r.content, list):
-                    ids += [x["id"] for x in r.content if isinstance(x, dict) and "id" in x]
+            prompt = " ".join(
+                str(p.content) for p in messages[-1].parts if isinstance(p, UserPromptPart)
+            )
+            self.prompts.append(prompt)
+            ids = re.findall(r"\[(S\d+)\]", prompt)
             self.answers += 1
-            out = {"text": self.text, "source_ids": ids[:1], "sure": True}
-            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, out)])
+            sources = ids[0] if ids else "none"
+            return ModelResponse(parts=[TextPart(f"{self.text}\nSOURCES: {sources}")])
 
         return FunctionModel(fn, model_name=name)
 
@@ -123,6 +127,7 @@ async def test_knowledge_answer_cites_sources(session: AsyncSession) -> None:
     assert out.reply is not None
     assert out.reply.text == "Essential costs SGD 188."
     assert out.reply.sources and out.reply.sources[0]["title"] == "Packages"
+    assert "[S1] Packages" in model.prompts[0]  # passages are handed to the model up front
     assert out.reply.model == "primary/model"
     assert out.reply.latency_ms is not None
     events = (await session.exec(select(m.UsageEvent))).all()
@@ -131,22 +136,44 @@ async def test_knowledge_answer_cites_sources(session: AsyncSession) -> None:
 
 
 @pytest.mark.parametrize(
-    ("skill", "tool"),
+    ("skill", "tools"),
     [
-        ("booking", "hold_slot"),
-        ("complaint", "open_ticket"),
-        ("knowledge", "search_knowledge_base"),
+        ("booking", {"hold_slot", "create_appointment", "search_packages"}),
+        ("complaint", {"open_ticket"}),
+        ("knowledge", set()),  # passages come in the prompt: one model call, no tool round trip
     ],
 )
 async def test_triage_routes_to_the_skill_with_its_tools(
-    session: AsyncSession, skill: str, tool: str
+    session: AsyncSession, skill: str, tools: set[str]
 ) -> None:
     ws, user, convo = await setup(session)
     model = ScriptedModel()
     await engine(model, Scripted(Triage(intent=skill))).handle(session, ws, user, convo, "hi")  # type: ignore[arg-type]
-    assert tool in model.tools_seen[0]
-    others = {"hold_slot", "open_ticket", "search_knowledge_base"} - {tool}
+    assert tools <= set(model.tools_seen[0])
+    others = {"hold_slot", "open_ticket"} - tools
     assert not others & set(model.tools_seen[0])
+
+
+async def test_package_catalogue_is_a_source(session: AsyncSession) -> None:
+    ws, user, convo = await setup(session)
+    await f.package(session, ws)
+    model = ScriptedModel()
+    await engine(model, Scripted(Triage(intent="knowledge"))).handle(
+        session, ws, user, convo, "How do I prepare for Essential?"
+    )
+    assert "Package: Essential Health Screening" in model.prompts[0]
+    assert "Fast for 10 hours." in model.prompts[0]
+
+
+async def test_usage_is_written_once_per_turn_and_linked_to_the_reply(
+    session: AsyncSession,
+) -> None:
+    ws, user, convo = await setup(session)
+    out = await engine(ScriptedModel(), Scripted(Triage(intent="knowledge"))).handle(
+        session, ws, user, convo, "How much?"
+    )
+    events = (await session.exec(select(m.UsageEvent))).all()
+    assert events and all(e.message_id == out.reply.id for e in events)  # type: ignore[union-attr]
 
 
 async def test_grounding_failure_retries_once_then_succeeds(session: AsyncSession) -> None:
@@ -184,8 +211,7 @@ async def test_complaint_opens_ticket_and_hands_off(session: AsyncSession) -> No
                         )
                     ]
                 )
-            out = {"text": "I'm sorry. I've raised ticket T-1001.", "source_ids": []}
-            return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, out)])
+            return ModelResponse(parts=[TextPart("I'm sorry. I've raised ticket T-1001.")])
 
         return FunctionModel(fn)
 
@@ -238,3 +264,26 @@ async def test_contact_details_are_extracted(session: AsyncSession) -> None:
         session, ws, user, convo, "My name is Jason Tan, email jason@example.com, +65 9123 4567"
     )
     assert (user.name, user.email, user.phone) == ("Jason Tan", "jason@example.com", "+6591234567")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expects", "text", "ids", "sure"),
+    [
+        (
+            "Essential is SGD 188.\nSOURCES: S2, S5",
+            True,
+            "Essential is SGD 188.",
+            ["S2", "S5"],
+            True,
+        ),
+        ("I'm not sure.\nSOURCES: none", True, "I'm not sure.", [], False),
+        ("**Sources:** S1", True, "", ["S1"], True),
+        ("Hello! How can I help?", False, "Hello! How can I help?", [], True),
+        ("An answer without the line", True, "An answer without the line", [], False),
+    ],
+)
+def test_parse_reply(raw: str, expects: bool, text: str, ids: list[str], sure: bool) -> None:
+    from app.agent.skills import parse_reply
+
+    r = parse_reply(raw, expects_sources=expects)
+    assert (r.text, r.source_ids, r.sure) == (text, ids, sure)

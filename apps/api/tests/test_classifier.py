@@ -1,7 +1,7 @@
 import json
-from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from app.agent.classifier import (
@@ -68,44 +68,62 @@ def test_detect_language() -> None:
     assert detect_language("Saya nak tahu harga") == "ms"
 
 
-class FakeCompletions:
-    def __init__(self, payload: dict[str, Any]) -> None:
-        self.payload = payload
-        self.calls: list[dict[str, Any]] = []
+def jev_transport(answers: dict[str, Any], seen: list[dict[str, Any]]) -> httpx.MockTransport:
+    """Decisions-endpoint stand-in returning the response shape Jev 1.13 sends."""
 
-    async def create(self, **kwargs: Any) -> Any:
-        self.calls.append(kwargs)
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(self.payload)))],
-            usage=SimpleNamespace(prompt_tokens=50, completion_tokens=10),
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "typesafe/jev-1.13-20260917",
+                "answers": answers,
+                "usage": {"input_tokens": 394, "output_tokens": 86, "cost": 1.6e-05},
+            },
         )
 
+    return httpx.MockTransport(handler)
 
-async def test_jev_client_requests_strict_schema_and_parses() -> None:
-    completions = FakeCompletions(
-        {
-            "intent": "complaint",
-            "language": "en",
-            "medical_advice": False,
-            "emergency": False,
-            "frustration": 0.9,
-            "injection": False,
-            "confidence": 0.95,
-        }
-    )
-    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
-    calls = []
+
+async def test_jev_triage_asks_typed_questions_in_one_call() -> None:
+    seen: list[dict[str, Any]] = []
+    answers = {
+        "intent": {"type": "choice", "choice": "knowledge", "confidence": 0.62,
+                   "probabilities": {"knowledge": 0.7, "complaint": 0.3}},
+        "language": {"type": "choice", "choice": "zh", "confidence": 1},
+        "medical_advice": {"type": "choice", "choice": "advice", "confidence": 1},
+        "emergency": {"type": "choice", "choice": "urgent", "confidence": 1},
+        "injection": {"type": "choice", "choice": "normal", "confidence": 1},
+        "frustration": {"type": "score", "score": 1.0},
+    }  # fmt: skip
+    calls: list[Any] = []
 
     async def sink(call: Any) -> None:
         calls.append(call)
 
-    t = await JevClassifier(client, "typesafe/jev-1.13", on_usage=sink).triage(  # type: ignore[arg-type]
-        "charged twice", []
+    client = httpx.AsyncClient(transport=jev_transport(answers, seen))
+    jev = JevClassifier(client, "typesafe/jev-1.13", "https://x/decisions", "k", on_usage=sink)
+    t = await jev.triage("我胸口痛，是什么病？", ["user: hi"])
+    assert (t.intent, t.language, t.medical_advice, t.emergency, t.injection) == (
+        "knowledge", "zh", True, True, False,
+    )  # fmt: skip
+    assert t.frustration == 0.5 and t.confidence == 0.62
+    assert len(seen) == 1 and seen[0]["model"] == "typesafe/jev-1.13"
+    assert seen[0]["questions"]["medical_advice"]["type"] == "choice"
+    assert seen[0]["state"]["latest_customer_message"] == "我胸口痛，是什么病？"
+    assert calls[0].input_tokens == 394
+
+
+async def test_jev_grounding_uses_yes_probability() -> None:
+    seen: list[dict[str, Any]] = []
+    client = httpx.AsyncClient(
+        transport=jev_transport(
+            {"grounded": {"type": "choice", "choice": "unsupported", "confidence": 0.8}}, seen
+        )
     )
-    assert t.intent == "complaint" and t.confidence == 0.95
-    fmt = completions.calls[0]["response_format"]
-    assert fmt["type"] == "json_schema" and fmt["json_schema"]["strict"] is True
-    assert calls[0].model == "typesafe/jev-1.13"
+    g = await JevClassifier(client, "j", "https://x", "k").check_grounding("SGD 150", ["SGD 188"])
+    assert not g.grounded and g.confidence == 0.8
+    assert seen[0]["state"] == {"sources": ["SGD 188"], "answer": "SGD 150"}
 
 
 class Broken:
