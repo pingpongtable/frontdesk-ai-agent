@@ -35,6 +35,8 @@ jobs:
           SEED_API_URL: inprocess
       - name: Migration renders
         run: uv run alembic upgrade head --sql > /dev/null
+      - name: App imports with runtime dependencies only (as in the Docker image)
+        run: uv run --no-dev python -c "import app.main"
 
   web:
     runs-on: ubuntu-latest

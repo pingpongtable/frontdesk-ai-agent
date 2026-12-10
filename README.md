@@ -93,15 +93,33 @@ make dev-admin                  # http://localhost:5173
 make dev-widget                 # http://localhost:5174
 ```
 
-Without `make` (e.g. Windows PowerShell):
+Windows PowerShell (no `make`), from the repo folder, each long-running command in its own
+terminal:
 
 ```powershell
-cd apps/api; uv sync; uv run alembic upgrade head; uv run uvicorn app.main:app --reload
-pnpm install; pnpm dev:admin    # and in another terminal: pnpm dev:widget
-docker compose -f infra/docker-compose.yml up -d postgres redis
+copy .env.example .env                       # then set JWT_SECRET and OPENROUTER_API_KEY
+docker compose up -d                         # Postgres (pgvector) + Redis
+cd apps/api; python -m uv sync; python -m uv run alembic upgrade head
+python -m uv run uvicorn app.main:app --reload   # API on http://localhost:8000
+pnpm install; pnpm dev:admin                 # admin on http://localhost:5173
+pnpm dev:widget                              # chat widget on http://localhost:5174
 ```
 
-Or run the whole backend in Docker: `docker compose -f infra/docker-compose.yml up --build`.
+`docker compose` reads `compose.yaml` in the repo root. Plain `docker compose up -d` starts
+Postgres and Redis only; `docker compose --profile full up -d --build` also runs the API in a
+container on port 8000. On first start Postgres also creates an `agent_test` database for
+the Postgres tests (they drop its tables, so they never touch `agent`).
+
+`MODEL_MODE=offline` runs without paid model calls (deterministic stand-ins). Switch to
+`MODEL_MODE=live` once your OpenRouter account has credits, then use **Re-index all** on the
+Knowledge base page: offline and live embeddings can't be mixed.
+
+Run the API tests against Postgres too:
+
+```powershell
+$env:TEST_POSTGRES_URL = "postgresql+asyncpg://agent:agent@localhost:5432/agent_test"
+$env:TEST_ALL_ON_POSTGRES = "1"; cd apps/api; python -m uv run pytest
+```
 
 ## Tests and checks
 

@@ -182,6 +182,10 @@ export function KnowledgeBase() {
   const docs = useQuery({ queryKey: ["kb"], queryFn: () => api.get<{ counts: Record<string, number>; items: KbDocument[] }>("/api/kb/documents") });
   const reindex = useMutation({ mutationFn: (id: string) => api.post(`/api/kb/documents/${id}/reingest`), onSuccess: () => qc.invalidateQueries({ queryKey: ["kb"] }) });
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/api/kb/documents/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["kb"] }) });
+  const reindexAll = useMutation({
+    mutationFn: () => api.post<{ ready: number; failed: number }>("/api/kb/reindex-all"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["kb"] }),
+  });
   const counts = docs.data?.counts ?? {};
   const items = (docs.data?.items ?? []).filter((d) => kind === "all" || d.source_type === kind);
   return (
@@ -189,7 +193,14 @@ export function KnowledgeBase() {
       <PageHeader
         title="Knowledge base"
         description="Everything Mira may answer from. Answers without a source here are never sent, and Mira never gives a diagnosis."
-        actions={<Button onClick={() => setAdding(true)}>Add content</Button>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => reindexAll.mutate()} disabled={reindexAll.isPending}>
+              {reindexAll.isPending ? "Re-indexing…" : "Re-index all"}
+            </Button>
+            <Button onClick={() => setAdding(true)}>Add content</Button>
+          </>
+        }
       />
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
         <div className="flex flex-col gap-4">
@@ -240,7 +251,12 @@ export function KnowledgeBase() {
               </tr>
             ))}
           </Table>
-          <ErrorNote error={reindex.error ?? remove.error} />
+          <ErrorNote error={reindex.error ?? remove.error ?? reindexAll.error} />
+          {reindexAll.data && (
+            <p role="status" className="text-sm text-muted">
+              Re-indexed: {reindexAll.data.ready} ready, {reindexAll.data.failed} failed.
+            </p>
+          )}
         </div>
         <TestQuestion />
       </div>

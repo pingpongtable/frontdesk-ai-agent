@@ -2,17 +2,17 @@
 # or scripts/seed.ps1.
 API := apps/api
 
-.PHONY: install dev-api dev-admin dev-widget up down migrate test lint typecheck seed seed-check
+.PHONY: install dev-api dev-admin dev-widget up down migrate test test-postgres lint typecheck seed seed-check
 
 install:
 	cd $(API) && uv sync
 	pnpm install
 
 up:
-	docker compose -f infra/docker-compose.yml up -d postgres redis
+	docker compose up -d
 
 down:
-	docker compose -f infra/docker-compose.yml down
+	docker compose down
 
 migrate:
 	cd $(API) && uv run alembic upgrade head
@@ -29,6 +29,9 @@ dev-widget:
 test:
 	cd $(API) && uv run pytest
 	pnpm -r test
+
+test-postgres:
+	cd $(API) && TEST_POSTGRES_URL=postgresql+asyncpg://agent:agent@localhost:5432/agent_test TEST_ALL_ON_POSTGRES=1 uv run pytest
 
 lint:
 	cd $(API) && uv run ruff check . && uv run ruff format --check .

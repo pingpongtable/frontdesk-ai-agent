@@ -6,10 +6,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # USD per million tokens (input, output). Used to price usage_events; unknown models cost 0.
 DEFAULT_MODEL_PRICES: dict[str, tuple[float, float]] = {
+    "anthropic/claude-haiku-5.5": (0.1, 0.5),
     "anthropic/claude-haiku-4.5": (1.0, 5.0),
     "anthropic/claude-3.5-haiku": (0.8, 4.0),
     "openai/gpt-4o-mini": (0.15, 0.6),
-    "google/gemini-2.0-flash-001": (0.1, 0.4),
+    "google/gemini-2.5-flash-lite": (0.1, 0.4),
     "typesafe/jev-1.13": (0.1, 0.4),
     "openai/text-embedding-3-small": (0.02, 0.0),
 }
@@ -36,9 +37,9 @@ class Settings(BaseSettings):
     model_mode: Literal["live", "offline"] = "live"
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    default_primary_model: str = "anthropic/claude-haiku-4.5"
+    default_primary_model: str = "anthropic/claude-haiku-5.5"
     default_fallback_models: list[str] = Field(
-        default_factory=lambda: ["openai/gpt-4o-mini", "google/gemini-2.0-flash-001"]
+        default_factory=lambda: ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"]
     )
     model_timeout_seconds: float = 30.0
     # Structured classifier (triage + grounding). Jev first, then a small general LLM.
@@ -54,7 +55,7 @@ class Settings(BaseSettings):
         default_factory=lambda: dict(DEFAULT_MODEL_PRICES)
     )
 
-    vision_model: str = "anthropic/claude-haiku-4.5"
+    vision_model: str = "anthropic/claude-haiku-5.5"
     upload_dir: str = "./data/uploads"
 
     hold_minutes: int = 10

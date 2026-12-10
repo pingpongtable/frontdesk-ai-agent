@@ -266,6 +266,23 @@ async def reingest(
     return await _ingest(request, session, ws, doc, text)
 
 
+@router.post("/reindex-all")
+async def reindex_all(
+    request: Request, _: AdminDep, ws: WorkspaceDep, session: SessionDep
+) -> dict[str, int]:
+    """Re-embed every document, e.g. after switching MODEL_MODE or the embedding model:
+    vectors from different embedders can't be compared."""
+    docs = (await session.exec(select(KbDocument).where(KbDocument.workspace_id == ws.id))).all()
+    ready = failed = 0
+    for doc in docs:
+        result = await reingest(doc.id, request, _, ws, session)
+        if result["status"] == "ready":
+            ready += 1
+        else:
+            failed += 1
+    return {"ready": ready, "failed": failed}
+
+
 @router.delete("/documents/{document_id}")
 async def delete_document(
     document_id: uuid.UUID, _: AdminDep, session: SessionDep

@@ -35,7 +35,7 @@ export function Models() {
         <Panel title="Reply models">
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">Writes every answer. The agent tries the primary first, then each fallback in order.</p>
-            <TextInput label="Primary model" hint="Any model id on OpenRouter, e.g. anthropic/claude-haiku-4.5" value={draft.primary_model} onChange={(e) => setDraft({ ...draft, primary_model: e.target.value })} />
+            <TextInput label="Primary model" hint="Any model id on OpenRouter, e.g. anthropic/claude-haiku-5.5" value={draft.primary_model} onChange={(e) => setDraft({ ...draft, primary_model: e.target.value })} />
             <ListEditor ordered label="Fallbacks, in order" addLabel="Add fallback" placeholder="openai/gpt-4o-mini" items={draft.fallback_models} onChange={(fallback_models) => setDraft({ ...draft, fallback_models })} />
             <div className="rounded-xl bg-surface p-3 text-sm text-ink">
               <p className="font-medium">Switch to the next model when</p>

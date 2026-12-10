@@ -8,9 +8,9 @@ history:
   weekend_chats: [8, 20]
   turns_per_chat: [2, 8]
   models:
-    - { name: anthropic/claude-haiku-4.5, share: 0.85, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 1.00, usd_per_mtok_out: 5.00 }
+    - { name: anthropic/claude-haiku-5.5, share: 0.85, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.10, usd_per_mtok_out: 0.50 }
     - { name: openai/gpt-4o-mini, share: 0.12, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.15, usd_per_mtok_out: 0.60 }
-    - { name: google/gemini-2.0-flash-001, share: 0.03, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.10, usd_per_mtok_out: 0.40 }
+    - { name: google/gemini-2.5-flash-lite, share: 0.03, prompt_tokens: [600, 2400], completion_tokens: [60, 350], usd_per_mtok_in: 0.10, usd_per_mtok_out: 0.40 }
   embeddings:
     model: openai/text-embedding-3-small
     per_day_tokens: [5000, 40000]
