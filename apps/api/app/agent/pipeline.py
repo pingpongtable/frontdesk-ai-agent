@@ -252,7 +252,8 @@ class ChatEngine:
                     f"{text}\n\n(The customer confirms the held booking, hold_id={active_hold.id}.)"
                 )
             intent = skill
-            if skill == "knowledge":
+            if skill in ("knowledge", "booking"):
+                # Booking also needs the rules (eligibility, fees) and the catalogue.
                 await self._prepare_passages(ctx, query)
             (
                 reply_text,
@@ -321,7 +322,7 @@ class ChatEngine:
             await ctx.record_usage("chat", call)
 
         tokens_in = tokens_out = 0
-        context = f"\n\n{passages_block(ctx)}" if skill == "knowledge" else ""
+        context = f"\n\n{passages_block(ctx)}" if skill in ("knowledge", "booking") else ""
         prompt = text + context
         try:
             for attempt in range(2):
@@ -342,6 +343,14 @@ class ChatEngine:
                     ctx.card("offer_handoff")
                     return reply.text, result.call.model, [], tokens_in, tokens_out
                 grounded, problems = await self._grounded(ctx, reply)
+                if not grounded:
+                    log.info(
+                        "grounding failed (attempt %d): cited=%s problems=%s draft=%r",
+                        attempt + 1,
+                        [ctx.passages[i].title for i in reply.source_ids if i in ctx.passages],
+                        problems,
+                        reply.text[:300],
+                    )
                 if grounded:
                     cited = [ctx.passages[i] for i in reply.source_ids if i in ctx.passages]
                     sources = [

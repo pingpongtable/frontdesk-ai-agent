@@ -134,16 +134,20 @@ class JevClassifier:
             injection=a["injection"]["choice"] == "manipulation",
             # Scores come on the index scale of the criteria (0..n-1).
             frustration=min(1.0, float(a["frustration"]["score"]) / FRUSTRATION_STEPS),
-            confidence=float(intent.get("confidence", 0.5)),
+            # Jev's "confidence" is a margin between options; the chosen option's
+            # probability is what thresholds should compare against.
+            confidence=float(intent.get("probabilities", {}).get(intent["choice"], 0.5)),
         )
 
     async def check_grounding(self, answer: str, sources: list[str]) -> Grounding:
         state = {"sources": sources or ["(no sources)"], "answer": answer}
         a = await self._decide(state, GROUNDING_QUESTIONS)
         g = a["grounded"]
-        return Grounding(
-            grounded=g["choice"] == "supported", confidence=float(g.get("confidence", 0.5))
-        )
+        fallback = 1.0 if g["choice"] == "supported" else 0.0
+        p = float(g.get("probabilities", {}).get("supported", fallback))
+        # confidence = probability the answer is supported, compared with the hand-off
+        # threshold in the agent settings.
+        return Grounding(grounded=p >= 0.5, confidence=p)
 
 
 FRUSTRATION_STEPS = 2  # criteria below: calm (0), mildly annoyed (1), angry (2)
@@ -154,9 +158,10 @@ TRIAGE_QUESTIONS: dict[str, Any] = {
         "question": "What does the customer want from a hospital's health-screening assistant?",
         "criteria": {
             "knowledge": "asks about services, packages, prices, preparation, payment, "
-            "insurance, locations or policies",
-            "booking": "wants to book, reschedule, cancel or check an appointment, or picks "
-            "a slot or confirms a booking",
+            "insurance, locations or policies, including rules about booking such as who is "
+            "eligible, fees for cancelling or missing an appointment, and what is included",
+            "booking": "wants to make, change, cancel or check a specific appointment now, "
+            "picks a time slot, or confirms a booking",
             "complaint": "is unhappy about service, billing, waiting or staff",
             "small_talk": "greeting, thanks or chit-chat",
             "human": "asks to talk to a person or staff",

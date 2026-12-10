@@ -70,7 +70,14 @@ def offline_reply(messages: list[ModelMessage], info: AgentInfo) -> ModelRespons
     up once with a search tool, then answer from what it found."""
     user_text = _last_user_text(messages)
     passages = _PASSAGE.findall(user_text)
-    if passages:
+    results = _tool_results_since_user(messages)
+    lookup = [t for t in info.function_tools if t.name in _OFFLINE_LOOKUP_TOOLS]
+    if lookup and not results:
+        # Skills with a lookup tool (booking) use it first, even when passages are given,
+        # so the customer gets the package picker.
+        question = _PASSAGE.split(user_text)[0].split("\n\nPassages")[0].strip()
+        return ModelResponse(parts=[ToolCallPart(lookup[0].name, {"query": question})])
+    if passages and not lookup:
         label, _title, content = passages[0]
         content = re.sub(r"^#+\s.*\n+", "", content).strip()
         return _respond(
@@ -81,10 +88,6 @@ def offline_reply(messages: list[ModelMessage], info: AgentInfo) -> ModelRespons
                 "sure": True,
             },
         )
-    results = _tool_results_since_user(messages)
-    lookup = [t for t in info.function_tools if t.name in _OFFLINE_LOOKUP_TOOLS]
-    if not results and lookup:
-        return ModelResponse(parts=[ToolCallPart(lookup[0].name, {"query": user_text})])
 
     found: list[dict[str, Any]] = []
     for r in results:

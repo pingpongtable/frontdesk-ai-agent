@@ -66,6 +66,8 @@ def outcome_of(result: dict[str, Any]) -> str:
     cards = {c.get("type") for c in reply.get("cards") or []}
     if "offer_handoff" in cards or any(h in text for h in NOT_SURE_HINTS):
         return "not_sure"
+    if result.get("intent") == "booking":
+        return "booking"
     return f"other:{result.get('intent')}"
 
 

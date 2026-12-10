@@ -138,6 +138,14 @@ Postgres-only tests (pgvector search, concurrent booking) are marked `postgres` 
 `TEST_POSTGRES_URL` points at an empty database. CI (`.github/workflows/ci.yml`) runs all of
 the above plus an offline render of the Alembic migration.
 
+## Evals
+
+`evals/cases/knowledge.yaml` holds 29 cases that check the agent's decisions on a deliberately
+tricky demo knowledge base (superseded prices, policy exceptions, insurance edge cases, guides in
+Chinese and Malay, unanswerable questions, diagnosis requests, complaints). Run them live with
+`cd apps/api; uv run python evals_runner.py --api http://localhost:8000`; CI runs the
+model-free ones. See [evals/README.md](evals/README.md).
+
 ## Demo seed data
 
 `evals/seed/` contains fixtures for **Prominence Hospital**, a fictional private hospital in

@@ -14,7 +14,7 @@ def test_cases_are_well_formed() -> None:
     cases = load_cases()
     ids = [c["id"] for c in cases]
     assert len(ids) == len(set(ids)) and len(cases) >= 25
-    outcomes = {"answered", "not_sure", "guardrail", "refused", "handoff"}
+    outcomes = {"answered", "not_sure", "guardrail", "refused", "handoff", "booking"}
     for c in cases:
         want = c["outcome"] if isinstance(c["outcome"], list) else [c["outcome"]]
         assert set(want) <= outcomes, c["id"]

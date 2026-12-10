@@ -120,6 +120,12 @@ async def search_packages(ctx: RunContext[TurnContext], query: str = "") -> list
                 "price": f"{p.currency} {_money(p.price)}",
                 "preparation": (p.preparation or "")[:200],
                 "duration_minutes": p.duration_minutes,
+                "who_can_book": {
+                    "min_age": p.min_age,
+                    "max_age": p.max_age,
+                    "gender": p.gender,
+                    "notes": p.eligibility,
+                },
                 "add_ons": [
                     {"id": str(a.id), "name": a.name, "price": f"{a.currency} {_money(a.price)}"}
                     for a in add_ons
@@ -389,7 +395,11 @@ Steps for a new booking:
 4. Summarise package, date and time, place, add-ons and total, and call create_appointment
    ONLY after they explicitly confirm.
 Reschedule and cancel also need explicit confirmation. Times are local clinic time. Mention
-preparation (e.g. fasting) from the package when booked."""
+preparation (e.g. fasting) from the package when booked.
+The customer's message is followed by passages from the hospital's guides and catalogue: follow
+their rules (age and gender limits, add-on rules, fees). If the customer can't book a package,
+say why and suggest one they can book. Don't quote prices or rules that aren't in the passages
+or tools."""
 
 booking_agent: Agent[TurnContext, str] = Agent(
     deps_type=TurnContext,

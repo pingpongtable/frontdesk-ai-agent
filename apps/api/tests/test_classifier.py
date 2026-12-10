@@ -107,7 +107,7 @@ async def test_jev_triage_asks_typed_questions_in_one_call() -> None:
     assert (t.intent, t.language, t.medical_advice, t.emergency, t.injection) == (
         "knowledge", "zh", True, True, False,
     )  # fmt: skip
-    assert t.frustration == 0.5 and t.confidence == 0.62
+    assert t.frustration == 0.5 and t.confidence == 0.7  # probability of the chosen intent
     assert len(seen) == 1 and seen[0]["model"] == "typesafe/jev-1.13"
     assert seen[0]["questions"]["medical_advice"]["type"] == "choice"
     assert seen[0]["state"]["latest_customer_message"] == "我胸口痛，是什么病？"
@@ -118,11 +118,19 @@ async def test_jev_grounding_uses_yes_probability() -> None:
     seen: list[dict[str, Any]] = []
     client = httpx.AsyncClient(
         transport=jev_transport(
-            {"grounded": {"type": "choice", "choice": "unsupported", "confidence": 0.8}}, seen
+            {
+                "grounded": {
+                    "type": "choice",
+                    "choice": "unsupported",
+                    "confidence": 0.6,
+                    "probabilities": {"supported": 0.2, "unsupported": 0.8},
+                }
+            },
+            seen,
         )
     )
     g = await JevClassifier(client, "j", "https://x", "k").check_grounding("SGD 150", ["SGD 188"])
-    assert not g.grounded and g.confidence == 0.8
+    assert not g.grounded and g.confidence == 0.2  # probability the answer is supported
     assert seen[0]["state"] == {"sources": ["SGD 188"], "answer": "SGD 150"}
 
 

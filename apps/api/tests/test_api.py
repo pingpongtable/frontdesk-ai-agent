@@ -228,3 +228,17 @@ async def test_widget_cannot_read_someone_elses_conversation(client: AsyncClient
     stranger, _ = await widget_session(client)
     r = await client.get(f"/api/widget/conversations/{convo_id}/messages", headers=stranger)
     assert r.status_code == 404
+
+
+async def test_offline_booking_shows_the_package_picker(client: AsyncClient) -> None:
+    """The booking skill gets passages and a lookup tool; it must still offer packages."""
+    owner = await setup_install(client)
+    await client.post("/api/packages", headers=owner, json={"name": "Essential", "price": "188"})
+    headers, convo = await widget_session(client)
+    r = await client.post(
+        f"/api/widget/conversations/{convo}/messages",
+        headers=headers,
+        json={"text": "I'd like to book a health screening appointment"},
+    )
+    cards = r.json()["reply"]["cards"]
+    assert any(c["type"] == "packages" for c in cards), cards

@@ -38,7 +38,8 @@ test("a knowledge-base entry added in the admin is used by the bot, with its sou
   await expect(messages.getByRole("list", { name: "Sources" })).toContainText("Valet parking");
 });
 
-test("create a package and slots, book it in the chat, and see it in appointments", async ({ page, browser, request }) => {
+test("create a package and slots, book it in the chat, and see it in appointments", async ({ page, request }) => {
+  test.setTimeout(150_000); // sets up a package, clinic, doctor and 7 weekly schedules first
   await signIn(page);
   // Package, through the admin.
   await page.getByRole("link", { name: "Packages" }).click();
@@ -69,13 +70,23 @@ test("create a package and slots, book it in the chat, and see it in appointment
   await page.getByRole("button", { name: "Generate slots (4 weeks)" }).click();
   await expect(page.getByText(/new slots created/)).toBeVisible();
 
-  // A visitor books it in the chat.
-  const visitor = await browser.newPage();
+  // A visitor books it in the chat (same browser context, so the trace covers both pages).
+  const visitor = await page.context().newPage();
   await openWidget(visitor);
   await visitor.getByRole("button", { name: "Book a health screening" }).click();
   await visitor.getByRole("button", { name: /E2E Wellness Check/ }).click();
   await visitor.getByRole("tab").last().click();
   await visitor.getByRole("button", { name: /09:00/ }).first().click();
+  // Patient details, with PDPA consent.
+  await visitor.getByLabel("Full name (as on your ID)").fill("E2E Patient");
+  await visitor.getByLabel("Date of birth").fill("1985-06-01");
+  await visitor.getByLabel("Phone (with country code)").fill("+65 9123 4567");
+  await visitor.getByLabel("Nationality").fill("Singaporean");
+  await visitor.getByLabel(/I agree to Prominence storing/).check();
+  await visitor.getByRole("button", { name: "Continue" }).click();
+  // Add-on suggestions appear only when some fit; skip them if shown.
+  const skip = visitor.getByRole("button", { name: "No thanks" });
+  if (await skip.isVisible().catch(() => false)) await skip.click();
   await expect(visitor.getByText("Please check your booking")).toBeVisible();
   await expect(visitor.getByText("SGD 150.00")).toBeVisible();
   await visitor.getByRole("button", { name: "Confirm booking" }).click();
@@ -90,6 +101,9 @@ test("create a package and slots, book it in the chat, and see it in appointment
   await expect(row).toContainText("E2E Wellness Check");
   await expect(row).toContainText("Chat");
   await expect(row).toContainText("Confirmed");
+  await row.click();
+  await expect(page.getByText("Patient details at booking")).toBeVisible();
+  await expect(page.getByText("E2E Patient").first()).toBeVisible();
 
   // And over the API the slot shows one place taken.
   const token = await ownerToken(request);
