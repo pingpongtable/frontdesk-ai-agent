@@ -1,12 +1,12 @@
 """Knowledge base: add text, files, images and web pages; re-index; test a question."""
 
-import asyncio
 import base64
+import re
+import urllib.parse
 import uuid
-from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import func
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -14,12 +14,25 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.agent.model_router import ModelCall
 from app.agent.pipeline import ChatEngine, test_question
 from app.deps import AccountDep, AdminDep, SessionDep, WorkspaceDep
-from app.models import DocumentStatus, KbChunk, KbDocument, Workspace
+from app.models import (
+    Account,
+    DocumentStatus,
+    KbChunk,
+    KbDocument,
+    Message,
+    MessageRole,
+    Workspace,
+)
 from app.routers.common import iso, not_found
 from app.routers.schemas import KbDocumentIn, KbTestIn, KbUrlIn
 from app.services import extract, kb, usage
+from app.services.storage import FileStorage, storage_for
 
 router = APIRouter(prefix="/api/kb", tags=["knowledge base"])
+
+
+def storage_of(request: Request) -> FileStorage:
+    return storage_for(engine_of(request).settings.upload_dir)
 
 
 def engine_of(request: Request) -> ChatEngine:
@@ -105,6 +118,8 @@ async def list_documents(_: AccountDep, ws: WorkspaceDep, session: SessionDep) -
 async def get_document(
     document_id: uuid.UUID, _: AccountDep, session: SessionDep
 ) -> dict[str, Any]:
+    """Everything about one item: metadata, extracted text, chunks and index status, who
+    added it, and the chats whose answers cited it."""
     doc = await session.get(KbDocument, document_id)
     if doc is None:
         raise not_found("Document")
@@ -113,22 +128,93 @@ async def get_document(
             select(KbChunk).where(KbChunk.document_id == doc.id).order_by(col(KbChunk.chunk_index))
         )
     ).all()
+    uploader = (
+        await session.get(Account, doc.uploaded_by_account_id)
+        if doc.uploaded_by_account_id
+        else None
+    )
+    # Recent answers that cited this document (sources are stored on each message).
+    needle = str(doc.id)
+    recent = (
+        await session.exec(
+            select(Message)
+            .where(Message.role == MessageRole.assistant)
+            .order_by(col(Message.created_at).desc())
+            .limit(2000)
+        )
+    ).all()
+    cited = [m for m in recent if any(s.get("document_id") == needle for s in (m.sources or []))][
+        :50
+    ]
     return {
         **doc_out(doc, len(chunks)),
         "content": doc.content,
-        "chunk_previews": [c.content[:200] for c in chunks[:20]],
+        "downloadable": True,
+        "has_original": bool(doc.storage_key),
+        "uploaded_by": uploader.full_name if uploader else None,
+        "chunks_detail": [
+            {
+                "index": c.chunk_index,
+                "preview": c.content[:240],
+                "characters": len(c.content),
+                "tokens": c.token_count,
+                "indexed": c.embedding is not None,
+            }
+            for c in chunks
+        ],
+        "cited_in": [
+            {
+                "conversation_id": str(m.conversation_id),
+                "message_id": str(m.id),
+                "answer": m.text[:160],
+                "created_at": iso(m.created_at),
+            }
+            for m in cited
+        ],
     }
+
+
+@router.get("/documents/{document_id}/download")
+async def download_document(
+    document_id: uuid.UUID, request: Request, _: AccountDep, session: SessionDep
+) -> Response:
+    """The original upload, or the stored text for text entries and web pages."""
+    doc = await session.get(KbDocument, document_id)
+    if doc is None:
+        raise not_found("Document")
+    if doc.storage_key:
+        try:
+            data = await storage_of(request).get(doc.storage_key)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(
+                status.HTTP_410_GONE, "The original file is no longer stored"
+            ) from exc
+        name = doc.file_name or doc.storage_key
+        media = doc.mime_type or "application/octet-stream"
+    else:
+        data = (doc.content or "").encode()
+        name = re.sub(r"[^\w.-]+", "-", doc.title).strip("-")[:80] + ".txt"
+        media = "text/plain; charset=utf-8"
+    quoted = urllib.parse.quote(name)
+    return Response(
+        data,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.post("/documents", status_code=status.HTTP_201_CREATED)
 async def add_text(
-    body: KbDocumentIn, request: Request, _: AdminDep, ws: WorkspaceDep, session: SessionDep
+    body: KbDocumentIn, request: Request, me: AdminDep, ws: WorkspaceDep, session: SessionDep
 ) -> dict[str, Any]:
     """Add a text entry and index it now."""
     doc = KbDocument(
-        workspace_id=ws.id, title=body.title, source_type=body.source_type,
+        uploaded_by_account_id=me.id,
+        workspace_id=ws.id,
+        title=body.title,
+        source_type=body.source_type,
         source_uri=body.source_uri,
-    )  # fmt: skip
+    )
     session.add(doc)
     await session.flush()
     return await _ingest(request, session, ws, doc, body.content)
@@ -170,7 +256,7 @@ async def _describe_image(request: Request, data: bytes, mime: str) -> str:
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 async def upload(
     request: Request,
-    _: AdminDep,
+    me: AdminDep,
     ws: WorkspaceDep,
     session: SessionDep,
     file: UploadFile = File(...),  # noqa: B008
@@ -195,18 +281,14 @@ async def upload(
         file_name=name,
         mime_type=file.content_type,
         size_bytes=len(data),
+        uploaded_by_account_id=me.id,
     )
     session.add(doc)
     await session.flush()
-    folder = Path(engine_of(request).settings.upload_dir)
-    target = folder / f"{doc.id}{ext}"
-
-    def save() -> None:
-        folder.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-
-    await asyncio.to_thread(save)
-    doc.source_uri = f"upload://{doc.id}{ext}"
+    key = f"kb/{doc.id}{ext}"
+    await storage_of(request).put(key, data)
+    doc.storage_key = key
+    doc.source_uri = f"upload://{key}"
     try:
         if is_image:
             seen = await _describe_image(request, data, file.content_type or "image/png")
@@ -226,10 +308,15 @@ async def upload(
 
 @router.post("/url", status_code=status.HTTP_201_CREATED)
 async def add_url(
-    body: KbUrlIn, request: Request, _: AdminDep, ws: WorkspaceDep, session: SessionDep
+    body: KbUrlIn, request: Request, me: AdminDep, ws: WorkspaceDep, session: SessionDep
 ) -> dict[str, Any]:
-    doc = KbDocument(workspace_id=ws.id, title=body.title or body.url, source_type="url",
-                     source_uri=body.url)  # fmt: skip
+    doc = KbDocument(
+        uploaded_by_account_id=me.id,
+        workspace_id=ws.id,
+        title=body.title or body.url,
+        source_type="url",
+        source_uri=body.url,
+    )
     session.add(doc)
     await session.flush()
     try:
@@ -285,11 +372,13 @@ async def reindex_all(
 
 @router.delete("/documents/{document_id}")
 async def delete_document(
-    document_id: uuid.UUID, _: AdminDep, session: SessionDep
+    document_id: uuid.UUID, request: Request, _: AdminDep, session: SessionDep
 ) -> dict[str, bool]:
     doc = await session.get(KbDocument, document_id)
     if doc is None:
         raise not_found("Document")
+    if doc.storage_key:
+        await storage_of(request).delete(doc.storage_key)
     for chunk in (await session.exec(select(KbChunk).where(KbChunk.document_id == doc.id))).all():
         await session.delete(chunk)
     await session.delete(doc)

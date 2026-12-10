@@ -27,6 +27,10 @@ class KbDocument(SQLModel, table=True):
     file_name: str | None = Field(default=None, max_length=300)
     mime_type: str | None = Field(default=None, max_length=100)
     size_bytes: int | None = None
+    storage_key: str | None = Field(default=None, max_length=300)  # original file, if any
+    uploaded_by_account_id: uuid.UUID | None = Field(
+        default=None, foreign_key="accounts.id", ondelete="SET NULL"
+    )
     created_at: datetime = created_at_field()
     updated_at: datetime = created_at_field()
 

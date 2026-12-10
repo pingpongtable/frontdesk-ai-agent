@@ -31,9 +31,16 @@ from app.models import (
     SlotHold,
 )
 from app.routers.common import message_out, not_found
-from app.routers.schemas import ChatIn, ConfirmIn, ConsentIn, HoldIn, WidgetSessionIn
+from app.routers.schemas import (
+    AddOnChoiceIn,
+    ChatIn,
+    ConsentIn,
+    HoldIn,
+    PatientDetailsIn,
+    WidgetSessionIn,
+)
 from app.security import create_token
-from app.services import booking
+from app.services import booking, patients
 
 router = APIRouter(prefix="/api/widget", tags=["widget"])
 
@@ -346,7 +353,8 @@ async def create_hold(
     msg = Message(
         conversation_id=convo.id,
         role=MessageRole.assistant,
-        text="I'm holding this time for you for 10 minutes. Nothing is booked until you confirm.",
+        text="I'm holding this time for you for 10 minutes. Please add or confirm the "
+        "patient's details below. Nothing is booked until you confirm.",
         cards=[{"type": "hold", **card}],
         intent="booking",
         model="ui",
@@ -363,10 +371,88 @@ async def _own_hold(session: SessionDep, user: EndUser, hold_id: uuid.UUID) -> S
     return hold
 
 
+@router.get("/me")
+async def my_details(user: EndUserDep) -> dict[str, Any]:
+    """Saved patient details (ID numbers masked), so returning customers can confirm them."""
+    return patients.summary(user)
+
+
+@router.put("/holds/{hold_id}/details")
+async def hold_details(
+    hold_id: uuid.UUID,
+    body: PatientDetailsIn,
+    request: Request,
+    user: EndUserDep,
+    ws: WorkspaceDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """Step 1 of a booking: enter the patient's details, or confirm saved ones."""
+    hold = await _own_hold(session, user, hold_id)
+    package = await session.get(Package, hold.package_id) if hold.package_id else None
+    if body.use_saved:
+        if not patients.complete(user):
+            raise HTTPException(status.HTTP_409_CONFLICT, "No saved details yet")
+        if package and not patients.eligible(package, user):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                {"date_of_birth": f"{package.name} isn't available for this patient."},
+            )
+    else:
+        if not body.consent:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                {"consent": "Please agree to us storing your details for this booking."},
+            )
+        if not (body.full_name and body.date_of_birth and body.phone and body.nationality):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                {"form": "Please fill in name, date of birth, phone and nationality."},
+            )
+        details = patients.DetailsInput(
+            full_name=body.full_name,
+            date_of_birth=body.date_of_birth,
+            gender=body.gender or None,
+            phone=body.phone,
+            email=body.email or None,
+            nationality=body.nationality,
+            passport_number=body.passport_number,
+        )
+        try:
+            patients.validate(details, package)
+        except patients.DetailsError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, exc.errors) from exc
+        patients.apply(user, details)
+    hold.details_confirmed = True
+    convo = await _conversation_for(session, user, ws, hold.conversation_id)
+    card = await hold_card(_ctx(request, session, ws, user, convo), hold)
+    await session.commit()
+    return {"hold": card}
+
+
+@router.put("/holds/{hold_id}/add-ons")
+async def hold_add_ons(
+    hold_id: uuid.UUID,
+    body: AddOnChoiceIn,
+    request: Request,
+    user: EndUserDep,
+    ws: WorkspaceDep,
+    session: SessionDep,
+) -> dict[str, Any]:
+    """Step 2: accept suggested add-ons (or none)."""
+    hold = await _own_hold(session, user, hold_id)
+    try:
+        await booking.set_hold_add_ons(session, hold, body.add_on_ids, user)
+    except booking.BookingError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    convo = await _conversation_for(session, user, ws, hold.conversation_id)
+    card = await hold_card(_ctx(request, session, ws, user, convo), hold)
+    await session.commit()
+    return {"hold": card}
+
+
 @router.post("/holds/{hold_id}/confirm")
 async def confirm_hold(
     hold_id: uuid.UUID,
-    body: ConfirmIn,
     request: Request,
     user: EndUserDep,
     ws: WorkspaceDep,
@@ -374,10 +460,6 @@ async def confirm_hold(
 ) -> dict[str, Any]:
     """The customer pressed Confirm on the summary: book it."""
     hold = await _own_hold(session, user, hold_id)
-    for field in ("name", "phone", "email"):
-        value = getattr(body, field)
-        if value:
-            setattr(user, field, value)
     try:
         appt = await booking.confirm_hold(session, hold)
     except booking.BookingError as exc:

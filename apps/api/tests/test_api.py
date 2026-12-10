@@ -183,6 +183,17 @@ async def test_widget_booking_flow_hold_confirm_and_staff_takeover(client: Async
     hold_card = hold.json()["hold"]
     assert hold_card["total"] == "SGD 188.00"
 
+    early = await client.post(f"/api/widget/holds/{hold_card['hold_id']}/confirm", headers=headers)
+    assert early.status_code == 409  # patient details come first
+    details = await client.put(
+        f"/api/widget/holds/{hold_card['hold_id']}/details", headers=headers,
+        json={"full_name": "Tan Wei Ling", "date_of_birth": "1988-04-02", "gender": "female",
+              "phone": "+65 9000 0000", "email": "wl@example.com", "nationality": "Singaporean",
+              "consent": True},
+    )  # fmt: skip
+    assert details.status_code == 200, details.text
+    assert details.json()["hold"]["step"] in ("add_ons", "confirm")
+
     other_headers, _ = await widget_session(client)
     taken = await client.post(
         "/api/widget/holds", headers=other_headers, json={"slot_id": slot["id"]}
@@ -197,6 +208,8 @@ async def test_widget_booking_flow_hold_confirm_and_staff_takeover(client: Async
     assert booked.status_code == 200
     assert booked.json()["appointment"]["status"] == "confirmed"
     assert booked.json()["appointment"]["reference"].startswith("PH-")
+    appts = (await client.get("/api/appointments", headers=owner)).json()
+    assert appts[0]["patient"]["full_name"] == "Tan Wei Ling"
 
     # Staff take over: the bot stops answering.
     staff = await client.post(

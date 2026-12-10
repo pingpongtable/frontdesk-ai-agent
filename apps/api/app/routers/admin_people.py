@@ -25,7 +25,7 @@ from app.routers.admin_setup import account_out
 from app.routers.common import iso, not_found
 from app.routers.schemas import AccountPatch, EndUserPatch, PasswordChange
 from app.security import hash_password, verify_password
-from app.services import booking
+from app.services import booking, patients
 from app.services.appointments import appointment_rows
 
 router = APIRouter(prefix="/api", tags=["admin"])
@@ -82,6 +82,11 @@ async def change_password(body: PasswordChange, me: AccountDep, session: Session
 
 def user_out(u: EndUser) -> dict[str, Any]:
     return {
+        "date_of_birth": u.date_of_birth.isoformat() if u.date_of_birth else None,
+        "gender": u.gender,
+        "nationality": u.nationality,
+        "passport_number": patients.mask_id(u.passport_number),
+        "details_consented_at": iso(u.details_consented_at),
         "id": str(u.id),
         "name": u.name,
         "email": u.email,
@@ -262,6 +267,7 @@ async def delete_end_user_data(
     ).all():
         appt.notes = None
     user.name = user.email = user.phone = user.notes = user.country = None
+    user.date_of_birth = user.gender = user.nationality = user.passport_number = None
     user.external_id = None
     user.tags = []
     user.attributes = {"erased_at": iso(booking.now())}

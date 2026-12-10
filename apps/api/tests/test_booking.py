@@ -22,6 +22,9 @@ async def test_hold_takes_a_place_and_confirm_books_it(session: AsyncSession) ->
     hold = await booking.hold_slot(session, slot_id=slot.id, end_user_id=user.id, package_id=pkg.id)
     await session.refresh(slot)
     assert slot.booked_count == 1
+    with pytest.raises(booking.BookingError, match="details"):
+        await booking.confirm_hold(session, hold)
+    hold.details_confirmed = True
     appt = await booking.confirm_hold(session, hold)
     await session.refresh(slot)
     assert slot.booked_count == 1  # confirming does not take a second place
@@ -145,6 +148,7 @@ async def test_create_appointment_tool_requires_explicit_confirmation(
     ctx = SimpleNamespace(deps=deps)
     refused = await skills.create_appointment(ctx, str(hold.id))  # type: ignore[arg-type]
     assert refused.startswith("Not done") and hold.status == m.HoldStatus.active
+    hold.details_confirmed = True
     deps.user_confirmed = True
     done = await skills.create_appointment(ctx, str(hold.id))  # type: ignore[arg-type]
     assert done.startswith("Booked") and hold.status == m.HoldStatus.converted

@@ -319,3 +319,34 @@ async def test_appointment_dates_filter(client: AsyncClient) -> None:
         params={"date_from": today.isoformat(), "date_to": (today + timedelta(days=7)).isoformat()},
     )  # fmt: skip
     assert r.status_code == 200 and r.json() == []
+
+
+async def test_kb_detail_download_and_citations(client: AsyncClient) -> None:
+    owner = await setup_install(client)
+    original = b"Valet parking costs SGD 7 per entry at the main entrance."
+    doc = (
+        await client.post("/api/kb/upload", headers=owner, files={"file": ("valet.txt", original)})
+    ).json()
+    text = (
+        await client.post(
+            "/api/kb/documents", headers=owner,
+            json={"title": "Opening hours", "content": "We open at 7:30am on weekdays."},
+        )
+    ).json()  # fmt: skip
+    headers, convo = await widget_session(client)
+    await client.post(
+        f"/api/widget/conversations/{convo}/messages", headers=headers,
+        json={"text": "How much is valet parking?"},
+    )  # fmt: skip
+
+    detail = (await client.get(f"/api/kb/documents/{doc['id']}", headers=owner)).json()
+    assert detail["uploaded_by"] == "Grace" and detail["has_original"]
+    assert detail["chunks_detail"][0]["indexed"] and "SGD 7" in detail["content"]
+    assert detail["cited_in"] and detail["cited_in"][0]["conversation_id"] == convo
+
+    r = await client.get(f"/api/kb/documents/{doc['id']}/download", headers=owner)
+    assert r.status_code == 200 and r.content == original
+    assert "valet.txt" in r.headers["content-disposition"]
+    r = await client.get(f"/api/kb/documents/{text['id']}/download", headers=owner)
+    assert r.text == "We open at 7:30am on weekdays." and ".txt" in r.headers["content-disposition"]
+    assert (await client.get(f"/api/kb/documents/{doc['id']}/download")).status_code == 401

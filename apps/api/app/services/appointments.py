@@ -91,6 +91,7 @@ async def appointment_rows(
             if appt.created_by_account_id
             else None,
             "notes": appt.notes,
+            "patient": appt.patient_details or None,
         }
         if q and q.lower() not in f"{row['reference']} {row['customer']['name']}".lower():
             continue

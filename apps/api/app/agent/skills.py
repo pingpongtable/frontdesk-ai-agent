@@ -23,7 +23,7 @@ from app.models import (
     SlotHold,
     TicketPriority,
 )
-from app.services import booking, tickets
+from app.services import booking, patients, tickets
 
 Skill = Literal["knowledge", "booking", "complaint", "small_talk"]
 
@@ -190,12 +190,15 @@ async def hold_slot(
         return f"Could not hold: {exc}"
     d.card("hold", **(await hold_card(d, hold)))
     return (
-        "Held. Summarise package, time, place and total for the customer and ask them to "
-        "confirm. Do not create the appointment until they explicitly confirm."
+        "Held for 10 minutes. Ask the customer to fill in or confirm their details in the "
+        "form shown (never ask for ID or passport numbers in chat). Then mention suitable "
+        "add-ons (suggest_add_ons), and create the appointment only after they confirm."
     )
 
 
 async def hold_card(d: TurnContext, hold: SlotHold) -> dict[str, Any]:
+    """Everything the widget needs for the booking steps: patient details, then add-on
+    suggestions, then the summary with Confirm."""
     slot = await d.session.get(Slot, hold.slot_id)
     assert slot is not None
     doctor = await d.session.get(Doctor, slot.doctor_id)
@@ -203,13 +206,76 @@ async def hold_card(d: TurnContext, hold: SlotHold) -> dict[str, Any]:
     package = await d.session.get(Package, hold.package_id) if hold.package_id else None
     view = booking.SlotView(slot, doctor, clinic) if doctor and clinic else None
     total = await booking.price_of(d.session, hold.package_id, hold.add_on_ids)
+    chosen = []
+    for add_on_id in hold.add_on_ids:
+        a = await d.session.get(AddOn, uuid.UUID(add_on_id))
+        if a:
+            chosen.append(
+                {"id": str(a.id), "name": a.name, "price": f"{a.currency} {_money(a.price)}"}
+            )
+    suggestions: list[dict[str, Any]] = []
+    if hold.details_confirmed and not hold.add_ons_reviewed:
+        all_add_ons = list(
+            (await d.session.exec(select(AddOn).where(AddOn.workspace_id == d.workspace.id))).all()
+        )
+        suggestions = patients.suggest_add_ons(
+            all_add_ons, hold.package_id, d.end_user, hold.add_on_ids
+        )
+    step = (
+        "details"
+        if not hold.details_confirmed
+        else "add_ons"
+        if suggestions and not hold.add_ons_reviewed
+        else "confirm"
+    )
     return {
         "hold_id": str(hold.id),
         "expires_at": booking.aware(hold.expires_at).isoformat(),
         "slot": view.as_dict() if view else None,
         "package": package.name if package else None,
+        "package_needs_gender": bool(package and package.gender),
         "total": f"{package.currency if package else 'SGD'} {_money(total)}",
+        "step": step,
+        "patient": patients.summary(d.end_user),
+        "add_ons": chosen,
+        "suggestions": suggestions,
     }
+
+
+async def suggest_add_ons(ctx: RunContext[TurnContext], hold_id: str) -> list[dict[str, Any]]:
+    """Add-ons that suit the held package and this patient (age and gender), at most 3,
+    each with a short reason and price. Mention them briefly; they are optional."""
+    d = ctx.deps
+    hold = await d.session.get(SlotHold, uuid.UUID(hold_id))
+    if hold is None or hold.end_user_id != d.end_user.id:
+        return []
+    card = await hold_card(d, hold)
+    d.card("hold", **card)
+    return card["suggestions"]
+
+
+async def set_add_ons(ctx: RunContext[TurnContext], hold_id: str, add_on_ids: list[str]) -> str:
+    """Set the add-ons the customer chose for the held booking (an empty list declines)."""
+    d = ctx.deps
+    hold = await d.session.get(SlotHold, uuid.UUID(hold_id))
+    if hold is None or hold.end_user_id != d.end_user.id:
+        return "No such hold for this customer."
+    try:
+        await booking.set_hold_add_ons(d.session, hold, add_on_ids, d.end_user)
+    except booking.BookingError as exc:
+        return f"Could not set add-ons: {exc}"
+    d.card("hold", **(await hold_card(d, hold)))
+    return "Add-ons updated. Show the new total and ask them to confirm."
+
+
+def _needs_details(hold: SlotHold) -> str | None:
+    if not hold.details_confirmed:
+        return (
+            "Not done: the patient's details are missing. Ask the customer to fill in or "
+            "confirm their details in the booking form shown with the held slot. Never ask "
+            "for ID or passport numbers in the chat."
+        )
+    return None
 
 
 def _needs_confirmation(d: TurnContext) -> str | None:
@@ -229,6 +295,9 @@ async def create_appointment(ctx: RunContext[TurnContext], hold_id: str) -> str:
     hold = await d.session.get(SlotHold, uuid.UUID(hold_id))
     if hold is None or hold.end_user_id != d.end_user.id:
         return "No such hold for this customer."
+    if msg := _needs_details(hold):
+        d.card("hold", **(await hold_card(d, hold)))
+        return msg
     try:
         appt = await booking.confirm_hold(d.session, hold)
     except booking.BookingError as exc:
@@ -308,11 +377,19 @@ async def cancel_appointment(ctx: RunContext[TurnContext], appointment_id: str) 
 
 
 BOOKING = """Help the customer book, reschedule, cancel or check health-screening appointments.
-Steps for a new booking: find the package (search_packages); show open slots
-(list_available_slots); when they pick a time call hold_slot; then summarise package, date and
-time, place and total, and ask them to confirm. Call create_appointment ONLY after they
-explicitly confirm. Reschedule and cancel also need explicit confirmation. Times are local
-clinic time. Mention preparation (e.g. fasting) from the package when booked."""
+Steps for a new booking:
+1. Find the package (search_packages) and show open slots (list_available_slots).
+2. When they pick a time, call hold_slot. The widget then shows a form for the patient's
+   details (name, date of birth, gender, phone, email, nationality, and passport for
+   international patients); returning customers just confirm their saved details. Ask them to
+   use the form. NEVER ask for NRIC or passport numbers in the chat.
+3. Call suggest_add_ons and mention at most 2-3 suitable add-ons in one short sentence each
+   with the price and reason; they are optional and easy to decline. Use set_add_ons with what
+   they choose (an empty list if they decline).
+4. Summarise package, date and time, place, add-ons and total, and call create_appointment
+   ONLY after they explicitly confirm.
+Reschedule and cancel also need explicit confirmation. Times are local clinic time. Mention
+preparation (e.g. fasting) from the package when booked."""
 
 booking_agent: Agent[TurnContext, str] = Agent(
     deps_type=TurnContext,
@@ -323,6 +400,8 @@ booking_agent: Agent[TurnContext, str] = Agent(
             search_packages,
             list_available_slots,
             hold_slot,
+            suggest_add_ons,
+            set_add_ons,
             create_appointment,
             my_appointments,
             reschedule_appointment,

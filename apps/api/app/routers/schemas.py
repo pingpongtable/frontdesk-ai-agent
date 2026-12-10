@@ -3,7 +3,7 @@
 import uuid
 from datetime import date, time
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -57,6 +57,9 @@ class PackageIn(BaseModel):
     preparation: str | None = None
     eligibility: str | None = None
     category: str = "Health screening"
+    min_age: int | None = Field(None, ge=0, le=120)
+    max_age: int | None = Field(None, ge=0, le=120)
+    gender: Literal["female", "male"] | None = None
     price: Decimal
     currency: str = "SGD"
     duration_minutes: int | None = None
@@ -70,6 +73,10 @@ class AddOnIn(BaseModel):
     price: Decimal
     currency: str = "SGD"
     package_id: uuid.UUID | None = None
+    suggest_reason: str | None = Field(None, max_length=300)
+    min_age: int | None = Field(None, ge=0, le=120)
+    max_age: int | None = Field(None, ge=0, le=120)
+    gender: Literal["female", "male"] | None = None
     is_active: bool = True
 
 
@@ -213,6 +220,9 @@ class PasswordChange(BaseModel):
 
 
 class EndUserPatch(BaseModel):
+    date_of_birth: date | None = None
+    gender: Literal["female", "male", "other"] | None = None
+    nationality: str | None = Field(None, max_length=80)
     name: str | None = None
     email: EmailStr | None = None
     phone: str | None = None
@@ -231,6 +241,9 @@ class AgentConfigFull(AgentConfigIn):
 
 
 class PackagePatch(BaseModel):
+    min_age: int | None = Field(None, ge=0, le=120)
+    max_age: int | None = Field(None, ge=0, le=120)
+    gender: Literal["female", "male"] | None = None
     code: str | None = None
     name: str | None = None
     description: str | None = None
@@ -244,6 +257,10 @@ class PackagePatch(BaseModel):
 
 
 class AddOnPatch(BaseModel):
+    min_age: int | None = Field(None, ge=0, le=120)
+    max_age: int | None = Field(None, ge=0, le=120)
+    gender: Literal["female", "male"] | None = None
+    suggest_reason: str | None = Field(None, max_length=300)
     name: str | None = None
     description: str | None = None
     price: Decimal | None = None
@@ -293,3 +310,21 @@ class KbTestIn(BaseModel):
 
 class UsageImportIn(BaseModel):
     rules: dict[str, Any]
+
+
+class PatientDetailsIn(BaseModel):
+    """The booking form. ``use_saved`` confirms details saved on an earlier visit."""
+
+    use_saved: bool = False
+    full_name: str | None = Field(None, max_length=200)
+    date_of_birth: date | None = None
+    gender: str | None = None
+    phone: str | None = Field(None, max_length=40)
+    email: str | None = Field(None, max_length=320)
+    nationality: str | None = Field(None, max_length=80)
+    passport_number: str | None = Field(None, max_length=40)
+    consent: bool = Field(False, description="PDPA: agrees to the details being stored")
+
+
+class AddOnChoiceIn(BaseModel):
+    add_on_ids: list[str] = Field(default_factory=list)

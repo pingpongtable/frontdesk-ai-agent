@@ -1,5 +1,6 @@
 packages:
   - ref: pkg_essential
+    min_age: 18
     eligibility: Adults 18 and over.
     category: Health screening
     code: HS-ESS
@@ -14,6 +15,7 @@ packages:
       Fast for 10 hours before your appointment (plain water is fine). Bring your NRIC or
       passport and any recent medical reports. Avoid strenuous exercise the day before.
   - ref: pkg_comprehensive
+    min_age: 18
     eligibility: Adults 18 and over.
     category: Health screening
     code: HS-COMP
@@ -28,6 +30,7 @@ packages:
       Fast for 10 hours. For the abdominal ultrasound, do not eat fatty food the evening
       before. Wear comfortable two-piece clothing. Pregnant? Tell us before the X-ray.
   - ref: pkg_executive
+    min_age: 30
     eligibility: Adults 30 and over; not during pregnancy (CT scan).
     category: Health screening
     code: HS-EXEC
@@ -41,6 +44,8 @@ packages:
     preparation: >-
       Fast for 10 hours. Bring sports shoes for the stress test. Avoid caffeine on the day.
   - ref: pkg_women
+    gender: female
+    min_age: 21
     eligibility: Women 21 and over.
     category: Health screening
     code: HS-WMN
@@ -55,6 +60,7 @@ packages:
       Fast for 10 hours. Book 1-2 weeks after your period ends. Avoid vaginal creams for
       48 hours before the Pap smear.
   - ref: pkg_senior
+    min_age: 60
     eligibility: Adults 60 and over.
     category: Health screening
     code: HS-SNR
@@ -87,35 +93,47 @@ packages:
 
 add_ons:
   - ref: ao_mammogram
+    gender: female
+    min_age: 40
+    suggest_reason: Recommended every 1-2 years for women 40 and over.
     code: AO-MAMMO
     name: Mammogram
     price: "135.00"
     description: Two-view digital mammogram with radiologist report.
     preparation: Do not use deodorant or powder on the day.
   - ref: ao_colonoscopy_consult
+    min_age: 45
+    suggest_reason: Bowel screening is advised from age 45.
     code: AO-COLO
     name: Colonoscopy consultation
     price: "95.00"
     description: Consultation with a gastroenterologist to plan a colonoscopy.
   - ref: ao_vitamin_d
+    suggest_reason: Low vitamin D is common in office workers; a quick add to your blood test.
     code: AO-VITD
     name: Vitamin D test
     price: "45.00"
   - ref: ao_allergy
+    suggest_reason: Useful if you have unexplained rashes, hay fever or food reactions.
     code: AO-ALLG
     name: Food and inhalant allergy panel
     price: "180.00"
   - ref: ao_eye
+    min_age: 40
+    suggest_reason: Checks for early glaucoma and diabetic eye changes from 40.
     code: AO-EYE
     name: Eye assessment with retinal photo
     price: "65.00"
   - ref: ao_stress_test
+    min_age: 35
+    suggest_reason: Pairs with the resting ECG to check your heart under exercise.
     code: AO-TMT
     name: Treadmill stress test
     package: pkg_comprehensive
     price: "220.00"
     preparation: Bring sports shoes. Avoid caffeine on the day.
   - ref: ao_flu
+    suggest_reason: Same-visit flu protection for the coming season.
     code: AO-FLU
     name: Influenza vaccination
     price: "38.00"

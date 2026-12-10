@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import update
@@ -279,6 +280,29 @@ async def hold_slot(
     return hold
 
 
+async def set_hold_add_ons(
+    session: AsyncSession, hold: SlotHold, add_on_ids: list[str], user: Any
+) -> None:
+    """Choose add-ons for a held booking; each must fit the package and the patient."""
+    from app.services import patients
+
+    chosen: list[str] = []
+    for add_on_id in add_on_ids:
+        try:
+            add_on = await session.get(AddOn, uuid.UUID(str(add_on_id)))
+        except ValueError:
+            add_on = None
+        if add_on is None or not add_on.is_active:
+            raise BookingError("That add-on isn't available.")
+        if add_on.package_id not in (None, hold.package_id):
+            raise BookingError(f"{add_on.name} can't be added to this package.")
+        if not patients.eligible(add_on, user):
+            raise BookingError(f"{add_on.name} isn't suitable for this patient.")
+        chosen.append(str(add_on.id))
+    hold.add_on_ids = chosen
+    hold.add_ons_reviewed = True
+
+
 async def release_hold(session: AsyncSession, hold: SlotHold) -> None:
     if hold.status == HoldStatus.active:
         hold.status = HoldStatus.released
@@ -297,7 +321,14 @@ async def confirm_hold(
             hold.status = HoldStatus.expired
             await _give_back(session, hold.slot_id)
         raise BookingError("That hold has expired. Please choose a time again.")
+    if not hold.details_confirmed:
+        raise BookingError("Please add or confirm the patient's details first.")
+    from app.models import EndUser
+    from app.services import patients
+
+    user = await session.get(EndUser, hold.end_user_id)
     appt = Appointment(
+        patient_details=patients.summary(user) if user else {},
         slot_id=hold.slot_id,
         end_user_id=hold.end_user_id,
         package_id=hold.package_id,
@@ -334,7 +365,12 @@ async def book_directly(
         raise BookingError("That time has already passed.")
     if not await _take_place(session, slot_id):
         raise BookingError("That slot is full.")
+    from app.models import EndUser
+    from app.services import patients
+
+    user = await session.get(EndUser, end_user_id)
     appt = Appointment(
+        patient_details=patients.summary(user) if user and user.date_of_birth else {},
         slot_id=slot_id,
         end_user_id=end_user_id,
         package_id=package_id,

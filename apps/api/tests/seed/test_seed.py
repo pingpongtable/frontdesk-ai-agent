@@ -121,10 +121,11 @@ def test_07_customers_chat(api: SeedApi, ctx: SeedContext) -> None:
         ctx.ids[cust["ref"]] = session["end_user_id"]
         tokens[cust["ref"]] = session["token"]
         # Staff add what the widget doesn't collect: country and tags.
-        if ctx.token and (cust.get("tags") or cust.get("country")):
+        staff_fields = ("tags", "country", "date_of_birth", "gender", "nationality")
+        if ctx.token and any(cust.get(k) for k in staff_fields):
             api.patch(
                 f"/api/end-users/{session['end_user_id']}",
-                {"tags": cust.get("tags", []), "country": cust.get("country")},
+                {k: cust[k] for k in staff_fields if cust.get(k)},
             )
     for conv in load("conversations")["conversations"]:
         headers = {"Authorization": f"Bearer {tokens[conv['customer']]}"}

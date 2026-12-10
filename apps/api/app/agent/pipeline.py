@@ -54,7 +54,7 @@ from app.models import (
     SlotHold,
     Workspace,
 )
-from app.services import contacts, kb, usage
+from app.services import contacts, kb, patients, usage
 from app.services.booking import now
 
 log = logging.getLogger(__name__)
@@ -179,9 +179,10 @@ class ChatEngine:
         confirmed: bool = False,
     ) -> TurnOutcome:
         started = time.perf_counter()
+        contacts.apply(end_user, contacts.extract(text))
+        text = patients.mask_ids(text)  # ID numbers never reach logs or models
         user_msg = Message(conversation_id=conversation.id, role=MessageRole.user, text=text)
         session.add(user_msg)
-        contacts.apply(end_user, contacts.extract(text))
         end_user.last_seen_at = now()
         conversation.updated_at = now()
         await session.flush()

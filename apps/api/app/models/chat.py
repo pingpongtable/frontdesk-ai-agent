@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import JSON, Text
@@ -22,6 +22,12 @@ class EndUser(SQLModel, table=True):
     phone: str | None = Field(default=None, max_length=50)
     locale: str | None = Field(default=None, max_length=20)
     country: str | None = Field(default=None, max_length=80)
+    # Patient details collected for bookings, saved only after the customer agrees.
+    date_of_birth: date | None = None
+    gender: str | None = Field(default=None, max_length=20)  # female | male | other
+    nationality: str | None = Field(default=None, max_length=80)
+    passport_number: str | None = Field(default=None, max_length=40)  # never sent to models
+    details_consented_at: datetime | None = tz_datetime_field(default=None)
     tags: list[str] = Field(default_factory=list, sa_type=JSON)
     notes: str | None = Field(default=None, sa_type=Text)
     attributes: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)

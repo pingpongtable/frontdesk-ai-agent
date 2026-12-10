@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime, time
+from typing import Any
 
 from sqlalchemy import JSON, CheckConstraint, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
@@ -85,6 +86,8 @@ class Appointment(SQLModel, table=True):
         default=None, foreign_key="conversations.id", ondelete="SET NULL"
     )
     add_on_ids: list[str] = Field(default_factory=list, sa_type=JSON)
+    # Patient details at the time of booking (ID numbers masked).
+    patient_details: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
     created_by_account_id: uuid.UUID | None = Field(
         default=None, foreign_key="accounts.id", ondelete="SET NULL"
     )
@@ -119,6 +122,8 @@ class SlotHold(SQLModel, table=True):
     status: HoldStatus = Field(
         default=HoldStatus.active, sa_type=pg_enum(HoldStatus, "hold_status")
     )
+    details_confirmed: bool = False  # the customer entered or confirmed their details
+    add_ons_reviewed: bool = False  # suggested add-ons were accepted or declined
     expires_at: datetime = tz_datetime_field(index=True)
     appointment_id: uuid.UUID | None = Field(
         default=None, foreign_key="appointments.id", ondelete="SET NULL"
