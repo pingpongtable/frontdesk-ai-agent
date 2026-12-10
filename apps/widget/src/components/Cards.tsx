@@ -146,7 +146,7 @@ const LOCAL = ["singapore", "singaporean", "singapore pr", "singapore permanent 
 
 function DetailsStep({ hold, actions }: { hold: HoldCard; actions: CardActions }) {
   const t = useT();
-  const saved = hold.patient.saved;
+  const saved = hold.patient?.saved ?? false;
   const [editing, setEditing] = useState(!saved);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -310,8 +310,38 @@ function AddOnsStep({ hold, actions }: { hold: HoldCard; actions: CardActions })
   );
 }
 
-function HoldSummary({ hold, actions }: { hold: HoldCard; actions: CardActions }) {
+const NO_PATIENT: HoldCard["patient"] = {
+  full_name: null,
+  date_of_birth: null,
+  gender: null,
+  phone: null,
+  email: null,
+  nationality: null,
+  passport_number: null,
+  international: null,
+  saved: false,
+};
+
+/** Hold cards saved before booking steps existed (or from an older API) have no step,
+ * patient or add-on fields: show them as a plain summary instead of failing. */
+function normalizeHold(raw: Partial<HoldCard> & { hold_id: string }): HoldCard {
+  return {
+    expires_at: new Date().toISOString(),
+    slot: null,
+    package: null,
+    package_needs_gender: false,
+    total: "",
+    ...raw,
+    step: raw.step ?? "confirm",
+    patient: raw.patient ?? NO_PATIENT,
+    add_ons: raw.add_ons ?? [],
+    suggestions: raw.suggestions ?? [],
+  };
+}
+
+function HoldSummary({ hold: raw, actions }: { hold: HoldCard; actions: CardActions }) {
   const t = useT();
+  const hold = normalizeHold(raw);
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   if (hold.step === "details") return <DetailsStep hold={hold} actions={actions} />;
   if (hold.step === "add_ons") return <AddOnsStep hold={hold} actions={actions} />;
@@ -324,8 +354,8 @@ function HoldSummary({ hold, actions }: { hold: HoldCard; actions: CardActions }
         <Row k={t("date")} v={hold.slot ? `${hold.slot.local_time} · ${t("heldUntil", { time: until })}` : null} />
         <Row k={t("doctor")} v={hold.slot?.doctor} />
         <Row k={t("where")} v={hold.slot?.clinic} />
-        <Row k={t("patient")} v={hold.patient.full_name} />
-        <Row k={t("addOnsLabel")} v={hold.add_ons.map((a) => a.name).join(", ") || null} />
+        <Row k={t("patient")} v={hold.patient?.full_name} />
+        <Row k={t("addOnsLabel")} v={(hold.add_ons ?? []).map((a) => a.name).join(", ") || null} />
         <Row k={t("total")} v={hold.total} />
       </dl>
       {state === "error" && (

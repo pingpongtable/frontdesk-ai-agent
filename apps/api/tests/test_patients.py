@@ -75,6 +75,9 @@ def test_add_on_suggestions_fit_package_and_patient() -> None:
     out = patients.suggest_add_ons(add_ons, pkg, user, chosen=[])
     names = [o["name"] for o in out]
     assert names == ["Stress test", "Vitamin D", "Flu jab"]  # package-specific first, max 3
+    woman = EndUser(workspace_id=None, gender="female", date_of_birth=date(1980, 1, 1))  # type: ignore[arg-type]
+    ranked = [o["name"] for o in patients.suggest_add_ons(add_ons, "other", woman, chosen=[])]
+    assert ranked[0] == "Mammogram"  # aimed at her age and gender, ahead of cheaper extras
     assert out[0]["reason"] == "Pairs with the ECG" and out[0]["price"] == "SGD 220.00"
 
 
@@ -133,3 +136,26 @@ async def test_id_numbers_are_masked_in_stored_chat(client: AsyncClient) -> None
         await client.get(f"/api/widget/conversations/{convo}/messages", headers=headers)
     ).json()
     assert history["messages"][0]["text"] == "My NRIC is S****567A"
+
+
+async def test_booking_step_is_saved_on_the_chat_message(client: AsyncClient) -> None:
+    """Reloading the chat (or the widget's polling) must show the current step."""
+    owner = await setup_install(client)
+    headers, convo = await widget_session(client)
+    from tests.test_api import _bookable
+
+    pkg_id, _ = await _bookable(client, owner)
+    slots = (await client.get("/api/widget/slots", headers=headers, params={"days": 7})).json()
+    slot = next(s for s in slots if s["remaining"] > 0)
+    hold = (
+        await client.post(
+            "/api/widget/holds", headers=headers,
+            json={"slot_id": slot["id"], "package_id": pkg_id, "conversation_id": convo},
+        )
+    ).json()["hold"]  # fmt: skip
+    await client.put(f"/api/widget/holds/{hold['hold_id']}/details", headers=headers, json=ADULT)
+    history = (
+        await client.get(f"/api/widget/conversations/{convo}/messages", headers=headers)
+    ).json()
+    cards = [c for m in history["messages"] for c in m["cards"] if c["type"] == "hold"]
+    assert cards and cards[-1]["step"] != "details" and cards[-1]["patient"]["saved"]

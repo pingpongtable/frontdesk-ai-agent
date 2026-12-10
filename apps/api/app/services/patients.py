@@ -155,8 +155,7 @@ def eligible(item: Package | AddOn, user: EndUser) -> bool:
 def suggest_add_ons(
     add_ons: list[AddOn], package_id: Any, user: EndUser, chosen: list[str], limit: int = 3
 ) -> list[dict[str, Any]]:
-    """Add-ons that fit the package and the patient, most specific first (package-only
-    add-ons before general ones), at most ``limit``."""
+    """Add-ons that fit the package and the patient, most relevant first, at most ``limit``."""
     fits = [
         a
         for a in add_ons
@@ -165,7 +164,16 @@ def suggest_add_ons(
         and str(a.id) not in chosen
         and eligible(a, user)
     ]
-    fits.sort(key=lambda a: (a.package_id is None, a.suggest_reason is None, a.price))
+    # Most relevant first: made for this package, then aimed at this patient's age or
+    # gender (e.g. a mammogram for a woman over 40), then the rest; cheaper first on ties.
+    fits.sort(
+        key=lambda a: (
+            a.package_id is None,
+            not (a.gender or a.min_age or a.max_age),
+            a.suggest_reason is None,
+            a.price,
+        )
+    )
     return [
         {
             "id": str(a.id),

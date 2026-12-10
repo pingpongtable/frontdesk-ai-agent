@@ -371,6 +371,27 @@ async def _own_hold(session: SessionDep, user: EndUser, hold_id: uuid.UUID) -> S
     return hold
 
 
+async def _store_hold_card(session: SessionDep, convo: Conversation, card: dict[str, Any]) -> None:
+    """Keep the hold card saved on its chat message up to date with the booking step, so
+    the chat history (and the widget's polling) shows the current step."""
+    rows = (
+        await session.exec(
+            select(Message)
+            .where(Message.conversation_id == convo.id, Message.role == MessageRole.assistant)
+            .order_by(col(Message.created_at).desc())
+            .limit(50)
+        )
+    ).all()
+    for msg in rows:
+        if any(c.get("type") == "hold" and c.get("hold_id") == card["hold_id"] for c in msg.cards):
+            msg.cards = [
+                {"type": "hold", **card}
+                if c.get("type") == "hold" and c.get("hold_id") == card["hold_id"]
+                else c
+                for c in msg.cards
+            ]
+
+
 @router.get("/me")
 async def my_details(user: EndUserDep) -> dict[str, Any]:
     """Saved patient details (ID numbers masked), so returning customers can confirm them."""
@@ -425,6 +446,7 @@ async def hold_details(
     hold.details_confirmed = True
     convo = await _conversation_for(session, user, ws, hold.conversation_id)
     card = await hold_card(_ctx(request, session, ws, user, convo), hold)
+    await _store_hold_card(session, convo, card)
     await session.commit()
     return {"hold": card}
 
@@ -446,6 +468,7 @@ async def hold_add_ons(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     convo = await _conversation_for(session, user, ws, hold.conversation_id)
     card = await hold_card(_ctx(request, session, ws, user, convo), hold)
+    await _store_hold_card(session, convo, card)
     await session.commit()
     return {"hold": card}
 

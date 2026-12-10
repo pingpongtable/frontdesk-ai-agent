@@ -253,3 +253,23 @@ describe("translations", () => {
     }
   });
 });
+
+describe("older hold cards", () => {
+  it("shows a hold card without patient or step fields instead of crashing", async () => {
+    const api = fakeApi({
+      startSession: vi.fn(async () => ({ token: "t", end_user_id: "u", anonymous_id: "a", consented: true, locale: "en" })),
+      messages: vi.fn(async () => ({
+        status: "open" as const,
+        messages: [
+          msg({
+            text: "Holding it for 10 minutes.",
+            cards: [{ type: "hold", hold_id: "old", expires_at: "2027-01-01T02:10:00Z", slot, package: "Essential Health Screening", total: "SGD 188.00" }],
+          }),
+        ],
+      })),
+    });
+    renderWidget(api);
+    expect(await screen.findByText("SGD 188.00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm booking" })).toBeInTheDocument();
+  });
+});

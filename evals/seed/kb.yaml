@@ -6,3 +6,14 @@ documents:
   - { ref: kb_chas, title: CHAS subsidies, file: kb/chas.md }
   - { ref: kb_international, title: International patients, file: kb/international-patients.md }
   - { ref: kb_visiting, title: "Opening hours, location and parking", file: kb/visiting.md }
+  # Harder material for evals: superseded vs current prices, policies with exceptions,
+  # insurance edge cases, package fine print, and guides in Chinese and Malay.
+  - { ref: kb_prices_2026, title: "Price list effective 1 Jan 2026 (superseded)", file: kb/price-list-2026.md }
+  - { ref: kb_prices_current, title: "Price list effective 1 Dec 2026 (current)", file: kb/price-list-current.md }
+  - { ref: kb_cancellation, title: "Rescheduling, cancellation and no-show policy", file: kb/cancellation-policy.md }
+  - { ref: kb_medisave_limits, title: "MediSave: what can and cannot be claimed", file: kb/medisave-limits.md }
+  - { ref: kb_chas_tiers, title: "CHAS subsidies at the East clinic", file: kb/chas-tiers.md }
+  - { ref: kb_ip_exclusions, title: "Integrated Shield Plans: common exclusions", file: kb/integrated-shield-exclusions.md }
+  - { ref: kb_fine_print, title: "Package fine print and add-on rules", file: kb/package-fine-print.md }
+  - { ref: kb_guide_zh, title: "患者须知（中文）", file: kb/patient-guide-zh.md }
+  - { ref: kb_guide_ms, title: "Panduan Pesakit Antarabangsa (Bahasa Melayu)", file: kb/international-guide-ms.md }

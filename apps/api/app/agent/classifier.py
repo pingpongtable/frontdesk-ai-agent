@@ -270,13 +270,31 @@ def detect_language(text: str) -> Language:
     if re.search(r"[一-鿿]", text):
         return "zh"
     words = {w.lower() for w in _WORD.findall(text)}
-    malay = {"saya", "nak", "boleh", "tak", "temujanji", "pemeriksaan", "ada", "doktor", "tukar"}
-    indo = {"saya", "bisa", "apakah", "bagaimana", "dokter", "janji", "penerjemah", "halo"}
-    ms, id_ = len(words & malay), len(words & indo)
+    shared = words & _MALAY_INDONESIAN
+    ms, id_ = len(words & _MALAY_ONLY), len(words & _INDONESIAN_ONLY)
     if ms or id_:
-        only_ms = {"nak", "tak", "temujanji", "boleh", "doktor", "tukar"} & words
-        return "ms" if only_ms or ms > id_ else "id"
+        return "ms" if ms >= id_ else "id"
+    if shared:
+        return "ms"  # shared words only: Malay is the local default in Singapore
     return "en"
+
+
+# Words used in both languages, then words that mark one of them. Only the keyword fallback
+# needs this; the Jev triage model detects the language itself.
+_MALAY_INDONESIAN = {
+    "saya", "apa", "ada", "berapa", "tidak", "yang", "untuk", "dengan", "pemeriksaan",
+    "kesihatan", "kesehatan", "terima", "kasih", "sakit", "kepala", "harga", "pakej", "paket",
+}  # fmt: skip
+_MALAY_ONLY = {
+    "nak", "tak", "boleh", "temujanji", "tempah", "doktor", "tukar", "ubat", "patut", "hendak",
+    "sahaja", "kerana", "caj", "berapakah", "bila", "macam", "awak", "encik", "puan",
+    "perkhidmatan", "lapangan", "kos", "yuran", "persediaan", "sila", "wanita", "kenapa",
+}  # fmt: skip
+_INDONESIAN_ONLY = {
+    "bisa", "dokter", "obat", "harus", "karena", "saja", "kapan", "jadwal", "biaya", "layanan",
+    "bandara", "penerjemah", "halo", "gimana", "nggak", "apakah", "bagaimana", "silakan",
+    "mau", "sudah", "belum", "kok", "pasien",
+}  # fmt: skip
 
 
 _PATTERNS: dict[str, re.Pattern[str]] = {
