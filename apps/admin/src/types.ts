@@ -80,6 +80,11 @@ export interface Customer {
   locale: string | null;
   tags: string[];
   notes: string | null;
+  date_of_birth?: string | null;
+  gender?: string | null;
+  nationality?: string | null;
+  passport_number?: string | null;
+  details_consented_at?: string | null;
   anonymous: boolean;
   consented_at: string | null;
   created_at: string | null;
@@ -107,6 +112,18 @@ export interface AppointmentRow {
   conversation_id: string | null;
   created_by: string | null;
   notes: string | null;
+  patient: PatientDetails | null;
+}
+
+export interface PatientDetails {
+  full_name: string | null;
+  date_of_birth: string | null;
+  gender: string | null;
+  phone: string | null;
+  email: string | null;
+  nationality: string | null;
+  passport_number: string | null;
+  international: boolean | null;
 }
 
 export interface Slot {
@@ -134,6 +151,9 @@ export interface Package {
   price: string;
   currency: string;
   duration_minutes: number | null;
+  min_age: number | null;
+  max_age: number | null;
+  gender: "female" | "male" | null;
   is_active: boolean;
 }
 
@@ -145,6 +165,10 @@ export interface AddOn {
   price: string;
   currency: string;
   package_id: string | null;
+  min_age: number | null;
+  max_age: number | null;
+  gender: "female" | "male" | null;
+  suggest_reason: string | null;
   is_active: boolean;
 }
 

@@ -62,4 +62,19 @@ export const api = {
   patch: <T,>(path: string, body: unknown) => request<T>(path, json("PATCH", body)),
   del: <T,>(path: string) => request<T>(path, { method: "DELETE" }),
   upload: <T,>(path: string, form: FormData) => request<T>(path, { method: "POST", body: form }),
+  /** Fetch a file with the staff token and hand it to the browser as a download. */
+  download: async (path: string, fallbackName: string) => {
+    const token = tokenStore.get();
+    const res = await fetch(`${base}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, res.status === 410 ? "The original file is no longer stored." : "Download failed.");
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = /filename\*=UTF-8''([^;]+)/.exec(disposition);
+    const name = match ? decodeURIComponent(match[1]) : fallbackName;
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 };

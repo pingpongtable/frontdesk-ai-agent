@@ -5,6 +5,7 @@ import type {
   ConversationStatus,
   HoldCard,
   PackageOption,
+  PatientForm,
   SendResult,
   Session,
   Slot,
@@ -32,6 +33,8 @@ export interface WidgetApi {
     conversationId: string,
   ): Promise<{ hold: HoldCard; message: ChatMessage }>;
   confirm(holdId: string): Promise<{ appointment: BookedCard; message: ChatMessage }>;
+  saveDetails(holdId: string, details: PatientForm | { use_saved: true }): Promise<{ hold: HoldCard }>;
+  setAddOns(holdId: string, addOnIds: string[]): Promise<{ hold: HoldCard }>;
 }
 
 const ANON_KEY = "iaa.anonymous_id";
@@ -40,6 +43,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    /** FastAPI "detail": a string, or field -> message for form errors. */
+    public readonly detail: unknown = message,
   ) {
     super(message);
   }
@@ -55,13 +60,13 @@ export function createWidgetApi(baseUrl: string, storage: Storage | null = globa
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const res = await fetch(`${baseUrl}${path}`, { ...init, headers });
     if (!res.ok) {
-      let detail = res.statusText;
+      let detail: unknown = res.statusText;
       try {
         detail = (await res.json()).detail ?? detail;
       } catch {
         /* not JSON */
       }
-      throw new ApiError(res.status, String(detail));
+      throw new ApiError(res.status, typeof detail === "string" ? detail : "Please check the form", detail);
     }
     return (await res.json()) as T;
   }
@@ -112,5 +117,7 @@ export function createWidgetApi(baseUrl: string, storage: Storage | null = globa
         conversation_id: conversationId,
       }),
     confirm: (holdId) => post(`/api/widget/holds/${holdId}/confirm`, {}),
+    saveDetails: (holdId, details) => call(`/api/widget/holds/${holdId}/details`, { method: "PUT", body: JSON.stringify(details) }),
+    setAddOns: (holdId, addOnIds) => call(`/api/widget/holds/${holdId}/add-ons`, { method: "PUT", body: JSON.stringify({ add_on_ids: addOnIds }) }),
   };
 }

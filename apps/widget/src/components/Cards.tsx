@@ -1,13 +1,15 @@
 import { Button, cn } from "@workspace/ui";
 import { useMemo, useState } from "react";
 import { useT } from "../I18nContext";
-import type { BookedCard, Card, HoldCard, Slot } from "../types";
+import type { BookedCard, Card, HoldCard, PatientForm, Slot } from "../types";
 import { CheckIcon } from "./icons";
 
 export interface CardActions {
   pickPackage: (packageId: string, name: string) => void;
   pickSlot: (slot: Slot, packageId: string | null) => Promise<void>;
   confirmHold: (holdId: string) => Promise<void>;
+  saveDetails: (holdId: string, details: PatientForm | { use_saved: true }) => Promise<void>;
+  setAddOns: (holdId: string, addOnIds: string[]) => Promise<void>;
   sendText: (text: string) => void;
   handoff: () => void;
 }
@@ -121,9 +123,198 @@ function Row({ k, v }: { k: string; v: string | null | undefined }) {
   );
 }
 
+const fieldClass =
+  "min-h-11 w-full rounded-xl border-[1.5px] border-line bg-surface px-3 text-sm text-ink focus:border-burgundy-500 focus:outline-none";
+
+function FormField({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs font-medium text-ink">
+        {label}
+      </label>
+      {children}
+      {error && (
+        <span id={`${id}-error`} className="text-xs text-danger">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const LOCAL = ["singapore", "singaporean", "singapore pr", "singapore permanent resident"];
+
+function DetailsStep({ hold, actions }: { hold: HoldCard; actions: CardActions }) {
+  const t = useT();
+  const saved = hold.patient.saved;
+  const [editing, setEditing] = useState(!saved);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [form, setForm] = useState<PatientForm>({
+    full_name: hold.patient.full_name ?? "",
+    date_of_birth: hold.patient.date_of_birth ?? "",
+    gender: hold.patient.gender ?? "",
+    phone: hold.patient.phone ?? "",
+    email: hold.patient.email ?? "",
+    nationality: hold.patient.nationality ?? "",
+    passport_number: "",
+    consent: false,
+  });
+  const international = form.nationality.trim() !== "" && !LOCAL.includes(form.nationality.trim().toLowerCase());
+  const set = (k: keyof PatientForm, v: string | boolean) => setForm({ ...form, [k]: v });
+
+  async function submit(body: PatientForm | { use_saved: true }) {
+    setBusy(true);
+    setErrors({});
+    try {
+      await actions.saveDetails(hold.hold_id, body);
+    } catch (e) {
+      const detail = (e as { detail?: unknown }).detail;
+      setErrors(detail && typeof detail === "object" ? (detail as Record<string, string>) : { form: String((e as Error).message) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editing) {
+    const p = hold.patient;
+    return (
+      <div className={box}>
+        <span className={label}>{t("bookingFor")}</span>
+        <dl className="flex flex-col gap-1.5">
+          <Row k={t("fullName")} v={p.full_name} />
+          <Row k={t("dob")} v={p.date_of_birth} />
+          <Row k={t("phone")} v={p.phone} />
+          <Row k={t("nationality")} v={p.nationality} />
+          <Row k={t("passport")} v={p.passport_number} />
+        </dl>
+        {errors.date_of_birth && <p className="text-xs text-danger">{errors.date_of_birth}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button className="min-h-11" disabled={busy} onClick={() => submit({ use_saved: true })}>
+            {t("useSaved")}
+          </Button>
+          <Button variant="secondary" className="min-h-11" onClick={() => setEditing(true)}>
+            {t("editDetails")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  const id = (k: string) => `${hold.hold_id}-${k}`;
+  return (
+    <form
+      className={box}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(form);
+      }}
+    >
+      <span className={label}>{t("yourDetails")}</span>
+      <p className="text-xs text-muted">{t("detailsHint")}</p>
+      <FormField id={id("name")} label={t("fullName")} error={errors.full_name}>
+        <input id={id("name")} className={fieldClass} autoComplete="name" required value={form.full_name} onChange={(e) => set("full_name", e.target.value)} aria-invalid={!!errors.full_name} />
+      </FormField>
+      <div className="grid grid-cols-2 gap-2">
+        <FormField id={id("dob")} label={t("dob")} error={errors.date_of_birth}>
+          <input id={id("dob")} type="date" className={fieldClass} autoComplete="bday" required value={form.date_of_birth} onChange={(e) => set("date_of_birth", e.target.value)} aria-invalid={!!errors.date_of_birth} />
+        </FormField>
+        <FormField id={id("gender")} label={hold.package_needs_gender ? t("gender") : `${t("gender")} (${t("optional")})`} error={errors.gender}>
+          <select id={id("gender")} className={fieldClass} required={hold.package_needs_gender} value={form.gender} onChange={(e) => set("gender", e.target.value)}>
+            <option value="" />
+            <option value="female">{t("female")}</option>
+            <option value="male">{t("male")}</option>
+            <option value="other">{t("other")}</option>
+          </select>
+        </FormField>
+      </div>
+      <FormField id={id("phone")} label={t("phone")} error={errors.phone}>
+        <input id={id("phone")} type="tel" className={fieldClass} autoComplete="tel" required value={form.phone} onChange={(e) => set("phone", e.target.value)} aria-invalid={!!errors.phone} />
+      </FormField>
+      <FormField id={id("email")} label={`${t("email")} (${t("optional")})`} error={errors.email}>
+        <input id={id("email")} type="email" className={fieldClass} autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+      </FormField>
+      <FormField id={id("nationality")} label={t("nationality")} error={errors.nationality}>
+        <input id={id("nationality")} list={id("nationalities")} className={fieldClass} required value={form.nationality} onChange={(e) => set("nationality", e.target.value)} />
+        <datalist id={id("nationalities")}>
+          {["Singaporean", "Singapore PR", "Malaysian", "Indonesian", "Chinese", "Indian", "Filipino", "Vietnamese", "British", "Australian"].map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </FormField>
+      {international && (
+        <FormField id={id("passport")} label={`${t("passport")} · ${t("passportHint")}`} error={errors.passport_number}>
+          <input id={id("passport")} className={fieldClass} required autoComplete="off" value={form.passport_number} onChange={(e) => set("passport_number", e.target.value)} />
+        </FormField>
+      )}
+      <label className="flex items-start gap-2 text-xs text-ink">
+        <input type="checkbox" className="mt-0.5 size-4 accent-burgundy-700" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} />
+        <span>{t("consentDetails")}</span>
+      </label>
+      {(errors.consent || errors.form) && <p className="text-xs text-danger">{errors.consent ?? errors.form}</p>}
+      <Button type="submit" className="min-h-11" disabled={busy || !form.consent}>
+        {t("continueLabel")}
+      </Button>
+    </form>
+  );
+}
+
+function AddOnsStep({ hold, actions }: { hold: HoldCard; actions: CardActions }) {
+  const t = useT();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const save = async (ids: string[]) => {
+    setBusy(true);
+    try {
+      await actions.setAddOns(hold.hold_id, ids);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={box}>
+      <span className={label}>{t("addOnsTitle")}</span>
+      <p className="text-xs text-muted">{t("addOnsHint")}</p>
+      <ul className="flex flex-col gap-2">
+        {hold.suggestions.map((a) => {
+          const on = picked.includes(a.id);
+          return (
+            <li key={a.id}>
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => setPicked(on ? picked.filter((x) => x !== a.id) : [...picked, a.id])}
+                className={cn(
+                  "flex min-h-11 w-full items-start justify-between gap-3 rounded-xl border px-3 py-2 text-left",
+                  on ? "border-primary bg-burgundy-50" : "border-line bg-surface hover:border-burgundy-300",
+                )}
+              >
+                <span className="flex flex-col">
+                  <span className="text-sm font-semibold text-ink">{a.name}</span>
+                  {a.reason && <span className="text-xs text-muted">{a.reason}</span>}
+                </span>
+                <span className="flex-none text-sm font-semibold text-burgundy-800">+ {a.price}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-11" disabled={busy || picked.length === 0} onClick={() => save(picked)}>
+          {t("addSelected")}
+        </Button>
+        <Button variant="secondary" className="min-h-11" disabled={busy} onClick={() => save([])}>
+          {t("noThanks")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function HoldSummary({ hold, actions }: { hold: HoldCard; actions: CardActions }) {
   const t = useT();
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  if (hold.step === "details") return <DetailsStep hold={hold} actions={actions} />;
+  if (hold.step === "add_ons") return <AddOnsStep hold={hold} actions={actions} />;
   const until = new Date(hold.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <div className={box}>
@@ -133,6 +324,8 @@ function HoldSummary({ hold, actions }: { hold: HoldCard; actions: CardActions }
         <Row k={t("date")} v={hold.slot ? `${hold.slot.local_time} · ${t("heldUntil", { time: until })}` : null} />
         <Row k={t("doctor")} v={hold.slot?.doctor} />
         <Row k={t("where")} v={hold.slot?.clinic} />
+        <Row k={t("patient")} v={hold.patient.full_name} />
+        <Row k={t("addOnsLabel")} v={hold.add_ons.map((a) => a.name).join(", ") || null} />
         <Row k={t("total")} v={hold.total} />
       </dl>
       {state === "error" && (

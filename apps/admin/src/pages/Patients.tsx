@@ -134,6 +134,22 @@ export function PatientDetail() {
               ))}
             </Select>
             <TextInput label="Tags" hint="Comma separated, e.g. International, Corporate plan" value={form.tags} onChange={set("tags")} />
+            <div className="rounded-xl bg-surface p-3 text-sm">
+              <div className="mb-1 font-medium text-ink">Booking details</div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+                <dt className="text-muted">Date of birth</dt>
+                <dd>{d.user.date_of_birth ?? "—"}</dd>
+                <dt className="text-muted">Gender</dt>
+                <dd className="capitalize">{d.user.gender ?? "—"}</dd>
+                <dt className="text-muted">Nationality</dt>
+                <dd>{d.user.nationality ?? "—"}</dd>
+                <dt className="text-muted">Passport</dt>
+                <dd>{d.user.passport_number ?? "—"}</dd>
+              </dl>
+              <p className="mt-1 text-xs text-muted">
+                {d.user.details_consented_at ? `Patient agreed to store these on ${formatDate(d.user.details_consented_at)}.` : "Not provided by the patient yet."} ID numbers are always masked.
+              </p>
+            </div>
             <TextArea label="Notes for the team" value={form.notes} onChange={set("notes")} />
             <div>
               <Button onClick={() => save.mutate()} disabled={save.isPending}>

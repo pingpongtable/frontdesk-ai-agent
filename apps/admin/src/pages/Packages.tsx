@@ -5,7 +5,12 @@ import { api } from "../api";
 import { Empty, ErrorNote, PageHeader, Panel, Select, StatusBadge, Table, TextArea, TextInput, Toggle } from "../components/ui";
 import type { AddOn, Package } from "../types";
 
-type Draft = Omit<Package, "id" | "duration_minutes"> & { id?: string; duration_minutes: string };
+type Draft = Omit<Package, "id" | "duration_minutes" | "min_age" | "max_age"> & {
+  id?: string;
+  duration_minutes: string;
+  min_age: string;
+  max_age: string;
+};
 
 const blank: Draft = {
   code: "",
@@ -17,8 +22,13 @@ const blank: Draft = {
   price: "",
   currency: "SGD",
   duration_minutes: "",
+  min_age: "",
+  max_age: "",
+  gender: null,
   is_active: true,
 };
+
+const num = (v: string) => (v.trim() ? Number(v) : null);
 
 function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }) {
   const qc = useQueryClient();
@@ -26,7 +36,7 @@ function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }
   const set = (k: keyof Draft, v: string | boolean) => setD({ ...d, [k]: v });
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...d, duration_minutes: d.duration_minutes ? Number(d.duration_minutes) : null, code: d.code || null };
+      const body = { ...d, duration_minutes: num(d.duration_minutes), min_age: num(d.min_age), max_age: num(d.max_age), code: d.code || null };
       delete (body as { id?: string }).id;
       return d.id ? api.patch(`/api/packages/${d.id}`, body) : api.post("/api/packages", body);
     },
@@ -47,7 +57,16 @@ function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }
             <option key={c}>{c}</option>
           ))}
         </Select>
-        <TextInput label="Who it's for (eligibility)" value={d.eligibility ?? ""} onChange={(e) => set("eligibility", e.target.value)} />
+        <TextInput label="Who it's for (shown to patients)" value={d.eligibility ?? ""} onChange={(e) => set("eligibility", e.target.value)} />
+        <div className="grid grid-cols-3 gap-3 md:col-span-2">
+          <TextInput label="Minimum age" type="number" min={0} value={d.min_age} onChange={(e) => set("min_age", e.target.value)} hint="Checked when booking." />
+          <TextInput label="Maximum age" type="number" min={0} value={d.max_age} onChange={(e) => set("max_age", e.target.value)} />
+          <Select label="Only for" value={d.gender ?? ""} onChange={(e) => setD({ ...d, gender: (e.target.value || null) as Draft["gender"] })}>
+            <option value="">Anyone</option>
+            <option value="female">Women</option>
+            <option value="male">Men</option>
+          </Select>
+        </div>
         <div className="md:col-span-2">
           <TextArea label="Short description (shown in chat)" value={d.description ?? ""} onChange={(e) => set("description", e.target.value)} />
         </div>
@@ -73,9 +92,16 @@ function PackageForm({ initial, onDone }: { initial: Draft; onDone: () => void }
 
 function AddOnForm({ packages, onDone }: { packages: Package[]; onDone: () => void }) {
   const qc = useQueryClient();
-  const [d, setD] = useState({ name: "", description: "", price: "", package_id: "" });
+  const [d, setD] = useState({ name: "", description: "", price: "", package_id: "", suggest_reason: "", min_age: "", gender: "" });
   const save = useMutation({
-    mutationFn: () => api.post("/api/add-ons", { ...d, package_id: d.package_id || null }),
+    mutationFn: () =>
+      api.post("/api/add-ons", {
+        ...d,
+        package_id: d.package_id || null,
+        min_age: d.min_age ? Number(d.min_age) : null,
+        gender: d.gender || null,
+        suggest_reason: d.suggest_reason || null,
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["add-ons"] });
       onDone();
@@ -95,6 +121,15 @@ function AddOnForm({ packages, onDone }: { packages: Package[]; onDone: () => vo
           ))}
         </Select>
         <TextInput label="Description" value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} />
+        <div className="md:col-span-2">
+          <TextInput label="Why suggest it (shown in chat)" value={d.suggest_reason} onChange={(e) => setD({ ...d, suggest_reason: e.target.value })} />
+        </div>
+        <TextInput label="Suggest from age" type="number" min={0} value={d.min_age} onChange={(e) => setD({ ...d, min_age: e.target.value })} />
+        <Select label="Suggest to" value={d.gender} onChange={(e) => setD({ ...d, gender: e.target.value })}>
+          <option value="">Anyone</option>
+          <option value="female">Women</option>
+          <option value="male">Men</option>
+        </Select>
       </div>
       <div className="mt-4 flex gap-2">
         <Button onClick={() => save.mutate()} disabled={!d.name || !d.price || save.isPending}>
@@ -161,7 +196,14 @@ export function Packages() {
               </button>
             </td>
             <td className="text-right">
-              <button type="button" className="text-sm font-medium text-burgundy-800 underline" onClick={() => setEditing({ ...p, duration_minutes: p.duration_minutes ? String(p.duration_minutes) : "" })}>
+              <button type="button" className="text-sm font-medium text-burgundy-800 underline" onClick={() =>
+                  setEditing({
+                    ...p,
+                    duration_minutes: p.duration_minutes ? String(p.duration_minutes) : "",
+                    min_age: p.min_age != null ? String(p.min_age) : "",
+                    max_age: p.max_age != null ? String(p.max_age) : "",
+                  })
+                }>
                 Edit
               </button>
             </td>
@@ -169,14 +211,17 @@ export function Packages() {
         ))}
       </Table>
       <h2 className="mb-3 mt-8 text-lg font-semibold text-ink">Add-ons</h2>
-      <Table head={["Add-on", "Applies to", "Price", "Status"]} empty={addOns.data?.length === 0 && <Empty>No add-ons yet.</Empty>}>
+      <Table head={["Add-on", "Applies to", "Suggested to", "Price", "Status"]} empty={addOns.data?.length === 0 && <Empty>No add-ons yet.</Empty>}>
         {addOns.data?.map((a) => (
           <tr key={a.id}>
             <td>
               <div className="font-medium text-ink">{a.name}</div>
-              <div className="text-xs text-muted">{a.description}</div>
+              <div className="text-xs text-muted">{a.suggest_reason ?? a.description}</div>
             </td>
             <td>{name(a.package_id)}</td>
+            <td className="text-xs">
+              {[a.gender === "female" ? "Women" : a.gender === "male" ? "Men" : null, a.min_age ? `${a.min_age}+` : null].filter(Boolean).join(", ") || "Anyone"}
+            </td>
             <td>S${a.price}</td>
             <td>
               <button type="button" onClick={() => toggle.mutate({ kind: "add-ons", id: a.id, active: !a.is_active })} aria-label={`${a.is_active ? "Deactivate" : "Activate"} ${a.name}`}>

@@ -41,6 +41,33 @@ const slot: Slot = {
   remaining: 2,
 };
 
+const patient = {
+  full_name: null,
+  date_of_birth: null,
+  gender: null,
+  phone: null,
+  email: null,
+  nationality: null,
+  passport_number: null,
+  international: null,
+  saved: false,
+};
+
+function holdCard(step: "details" | "add_ons" | "confirm") {
+  return {
+    hold_id: "h1",
+    expires_at: "2027-01-01T02:10:00Z",
+    slot,
+    package: "Essential Health Screening",
+    package_needs_gender: false,
+    total: "SGD 188.00",
+    step,
+    patient: step === "details" ? patient : { ...patient, full_name: "Dewi Lestari", saved: true },
+    add_ons: [],
+    suggestions: step === "add_ons" ? [{ id: "ao1", name: "Vitamin D test", price: "SGD 45.00", reason: "Common deficiency" }] : [],
+  };
+}
+
 function fakeApi(overrides: Partial<WidgetApi> = {}): WidgetApi {
   return {
     config: vi.fn(async () => config),
@@ -74,19 +101,11 @@ function fakeApi(overrides: Partial<WidgetApi> = {}): WidgetApi {
     slots: vi.fn(async () => [slot]),
     hold: vi.fn(async () => ({
       hold: {} as never,
-      message: msg({
-        text: "Holding it for 10 minutes.",
-        cards: [
-          {
-            type: "hold",
-            hold_id: "h1",
-            expires_at: "2027-01-01T02:10:00Z",
-            slot,
-            package: "Essential Health Screening",
-            total: "SGD 188.00",
-          },
-        ],
-      }),
+      message: msg({ text: "Holding it for 10 minutes.", cards: [{ type: "hold", ...holdCard("details") }] }),
+    })),
+    saveDetails: vi.fn(async () => ({ hold: holdCard("add_ons") })),
+    setAddOns: vi.fn(async (_id: string, ids: string[]) => ({
+      hold: { ...holdCard("confirm"), add_ons: ids.length ? [{ id: "ao1", name: "Vitamin D test", price: "SGD 45.00" }] : [], total: ids.length ? "SGD 233.00" : "SGD 188.00" },
     })),
     confirm: vi.fn(async () => ({
       appointment: {} as never,
@@ -162,7 +181,29 @@ describe("chat widget", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Essential Health Screening/ }));
     fireEvent.click(await screen.findByRole("button", { name: /08:00/ }));
     await waitFor(() => expect(api.hold).toHaveBeenCalledWith("slot-1", "p1", "c1"));
-    expect(await screen.findByText("SGD 188.00")).toBeInTheDocument();
+
+    // Step 1: patient details, with PDPA consent before anything is saved.
+    fireEvent.change(await screen.findByLabelText("Full name (as on your ID)"), { target: { value: "Dewi Lestari" } });
+    fireEvent.change(screen.getByLabelText("Date of birth"), { target: { value: "1985-06-01" } });
+    fireEvent.change(screen.getByLabelText("Phone (with country code)"), { target: { value: "+62 811 0000 0005" } });
+    fireEvent.change(screen.getByLabelText("Nationality"), { target: { value: "Indonesian" } });
+    expect(screen.getByLabelText(/Passport number/)).toBeRequired(); // international patient
+    fireEvent.change(screen.getByLabelText(/Passport number/), { target: { value: "E1234567" } });
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/I agree to Prominence storing/));
+    fireEvent.click(next);
+    await waitFor(() => expect(api.saveDetails).toHaveBeenCalled());
+    expect(vi.mocked(api.saveDetails).mock.calls[0][1]).toMatchObject({ full_name: "Dewi Lestari", passport_number: "E1234567", consent: true });
+
+    // Step 2: optional add-ons with a reason and price.
+    fireEvent.click(await screen.findByRole("button", { name: /Vitamin D test/ }));
+    expect(screen.getByText("Common deficiency")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add and continue" }));
+    await waitFor(() => expect(api.setAddOns).toHaveBeenCalledWith("h1", ["ao1"]));
+
+    // Step 3: summary and confirm.
+    expect(await screen.findByText("SGD 233.00")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm booking" }));
     expect(await screen.findByText(/PH-1234/)).toBeInTheDocument();
     expect(api.confirm).toHaveBeenCalledWith("h1");

@@ -85,6 +85,12 @@ function NewAppointment({ onDone }: { onDone: () => void }) {
   );
 }
 
+function ageOf(dob: string): number {
+  const d = new Date(`${dob}T00:00:00`);
+  const now = new Date();
+  return now.getFullYear() - d.getFullYear() - (now < new Date(now.getFullYear(), d.getMonth(), d.getDate()) ? 1 : 0);
+}
+
 function Detail({ row, onClose }: { row: AppointmentRow; onClose: () => void }) {
   const qc = useQueryClient();
   const [newSlot, setNewSlot] = useState("");
@@ -120,6 +126,29 @@ function Detail({ row, onClose }: { row: AppointmentRow; onClose: () => void }) 
           </div>
         ))}
       </dl>
+      {row.patient && (
+        <div className="mt-4">
+          <h3 className="mb-2 text-sm font-semibold text-ink">Patient details at booking</h3>
+          <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            {[
+              ["Name", row.patient.full_name],
+              ["Date of birth", row.patient.date_of_birth ? `${row.patient.date_of_birth} (age ${ageOf(row.patient.date_of_birth)})` : null],
+              ["Gender", row.patient.gender],
+              ["Phone", row.patient.phone],
+              ["Email", row.patient.email],
+              ["Nationality", row.patient.nationality],
+              ["Passport", row.patient.passport_number],
+            ]
+              .filter(([, v]) => v)
+              .map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3 border-b border-line py-1">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="text-right font-medium text-ink">{v}</dd>
+                </div>
+              ))}
+          </dl>
+        </div>
+      )}
       {row.conversation_id && (
         <Link to={`/inbox/${row.conversation_id}`} className="mt-3 inline-block text-sm font-medium text-burgundy-800 underline">
           Open the chat it came from

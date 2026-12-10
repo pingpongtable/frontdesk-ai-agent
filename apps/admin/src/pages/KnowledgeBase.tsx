@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@workspace/ui";
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { api } from "../api";
 import { Empty, ErrorNote, PageHeader, Panel, StatusBadge, Table, Tabs, TextArea, TextInput } from "../components/ui";
 import { formatDate } from "../format";
@@ -221,7 +222,9 @@ export function KnowledgeBase() {
             {items.map((d) => (
               <tr key={d.id}>
                 <td>
-                  <div className="font-medium text-ink">{d.title}</div>
+                  <Link to={`/knowledge-base/${d.id}`} className="font-medium text-burgundy-800 underline">
+                    {d.title}
+                  </Link>
                   <div className="text-xs text-muted">
                     {TYPE_LABEL[d.source_type]}
                     {d.source_type === "url" && d.source_uri ? ` · ${d.source_uri}` : ""}

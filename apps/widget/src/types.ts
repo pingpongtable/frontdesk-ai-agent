@@ -71,12 +71,47 @@ export interface SendResult {
   status: ConversationStatus;
 }
 
+export interface Patient {
+  full_name: string | null;
+  date_of_birth: string | null;
+  gender: string | null;
+  phone: string | null;
+  email: string | null;
+  nationality: string | null;
+  passport_number: string | null;
+  international: boolean | null;
+  saved: boolean;
+}
+
+export interface PatientForm {
+  full_name: string;
+  date_of_birth: string;
+  gender: string;
+  phone: string;
+  email: string;
+  nationality: string;
+  passport_number: string;
+  consent: boolean;
+}
+
+export interface AddOnOption {
+  id: string;
+  name: string;
+  price: string;
+  reason?: string;
+}
+
 export interface HoldCard {
   hold_id: string;
   expires_at: string;
   slot: Slot | null;
   package: string | null;
+  package_needs_gender: boolean;
   total: string;
+  step: "details" | "add_ons" | "confirm";
+  patient: Patient;
+  add_ons: AddOnOption[];
+  suggestions: AddOnOption[];
 }
 
 export interface BookedCard {

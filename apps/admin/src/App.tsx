@@ -8,6 +8,7 @@ import { ChatWidgetSettings } from "./pages/ChatWidgetSettings";
 import { FollowUps } from "./pages/FollowUps";
 import { Inbox } from "./pages/Inbox";
 import { KnowledgeBase } from "./pages/KnowledgeBase";
+import { KnowledgeBaseDetail } from "./pages/KnowledgeBaseDetail";
 import { Login } from "./pages/Login";
 import { Models } from "./pages/Models";
 import { Packages } from "./pages/Packages";
@@ -45,6 +46,7 @@ export function App() {
     ["patients", <Patients />],
     ["patients/:userId", <PatientDetail />],
     ["knowledge-base", <KnowledgeBase />],
+    ["knowledge-base/:docId", <KnowledgeBaseDetail />],
     ["usage", <Usage />],
     ["models", <Models />],
     ["chat-widget", <ChatWidgetSettings />],

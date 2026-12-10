@@ -8,7 +8,7 @@ import { Header } from "./components/Header";
 import { SendIcon } from "./components/icons";
 import { asLang, startersFor, translate, type Key, type Lang } from "./i18n";
 import { LangProvider } from "./I18nContext";
-import type { ChatMessage, ConversationStatus, Slot } from "./types";
+import type { ChatMessage, ConversationStatus, HoldCard, Slot } from "./types";
 
 type Phase = "loading" | "consent" | "chat" | "error";
 
@@ -134,6 +134,15 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
     setStatus(result.status);
   }, [api, conversationId]);
 
+  // A booking step answered: show the updated hold card in place.
+  const replaceHold = (hold: HoldCard) =>
+    setMessages((all) =>
+      all.map((m) => ({
+        ...m,
+        cards: m.cards.map((c) => (c.type === "hold" && c.hold_id === hold.hold_id ? { type: "hold", ...hold } : c)),
+      })),
+    );
+
   const actions: CardActions = {
     pickPackage: async (packageId, name) => {
       const slots = await api.slots(7);
@@ -148,6 +157,14 @@ export function ChatWidget({ api }: { api: WidgetApi }) {
       } catch {
         setError(t("slotTaken"));
       }
+    },
+    saveDetails: async (holdId, details) => {
+      const { hold } = await api.saveDetails(holdId, details);
+      replaceHold(hold);
+    },
+    setAddOns: async (holdId, ids) => {
+      const { hold } = await api.setAddOns(holdId, ids);
+      replaceHold(hold);
     },
     confirmHold: async (holdId) => {
       const { message } = await api.confirm(holdId);

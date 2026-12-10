@@ -144,3 +144,33 @@ describe("admin app", () => {
     expect(calls.some((c) => c.method === "POST" && c.path === "/api/conversations/c1/takeover")).toBe(true);
   });
 });
+
+describe("knowledge base detail", () => {
+  it("shows text, chunks, citations and downloads the original with the staff token", async () => {
+    localStorage.setItem("iaa.admin.token", "token");
+    const created = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));
+    const calls = mockApi({
+      "GET /api/auth/me": () => me("admin"),
+      "GET /api/conversations": () => ({ counts: { needs_person: 0 }, items: [] }),
+      "GET /api/kb/documents/k1": () => ({
+        id: "k1", title: "Payment FAQ", source_type: "file", source_uri: null, file_name: "payment.pdf",
+        size_bytes: 20480, mime_type: "application/pdf", status: "ready", error: null, chunks: 2, characters: 900,
+        updated_at: "2027-01-01T00:00:00Z", created_at: "2027-01-01T00:00:00Z", content: "We accept PayNow.",
+        has_original: true, uploaded_by: "Grace Lim",
+        chunks_detail: [{ index: 0, preview: "We accept PayNow.", characters: 17, tokens: 4, indexed: true }],
+        cited_in: [{ conversation_id: "c9", message_id: "m9", answer: "Yes, PayNow works.", created_at: "2027-01-02T00:00:00Z" }],
+      }),
+      "GET /api/kb/documents/k1/download": () =>
+        new Response("%PDF", { headers: { "content-disposition": "attachment; filename*=UTF-8''payment.pdf" } }),
+    });
+    renderAt("/knowledge-base/k1");
+    expect(await screen.findByRole("heading", { name: "Payment FAQ" })).toBeInTheDocument();
+    expect(screen.getByText("Grace Lim")).toBeInTheDocument();
+    expect(screen.getAllByText("We accept PayNow.").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: /Yes, PayNow works/ })).toHaveAttribute("href", "/inbox/c9");
+    fireEvent.click(screen.getByRole("button", { name: "Download original" }));
+    await waitFor(() => expect(created).toHaveBeenCalled());
+    expect(calls.some((c) => c.path === "/api/kb/documents/k1/download")).toBe(true);
+  });
+});
