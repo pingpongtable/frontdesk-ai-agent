@@ -1,178 +1,217 @@
 # Interactive AI Agent
 
-An open-source, self-hosted AI customer-service agent for a single business. Customers chat
-through an embeddable **widget**; the agent answers from the business's **knowledge base**,
-explains products and prices, and books, reschedules or cancels **appointments**. Staff use
-the **admin** app to watch the inbox, take over conversations, manage the catalogue,
-schedules and knowledge base, tune the bot, and track token usage and cost.
+An open-source, self-hosted AI customer-service agent for a single business. Customers chat in an
+embeddable **widget**; the agent answers from the business's **knowledge base** with sources,
+explains packages and prices, and books, reschedules or cancels **appointments**. Staff use the
+**admin** console to watch every chat, take over, manage the catalogue, schedules and knowledge
+base, tune the bot, and track tokens and cost.
 
-> Status: the chat loop, the chat widget (in 5 languages) and the staff admin work end to
-> end against the API. Not built yet: sending follow-up messages (email/SMS), Singpass,
-> payments, web search. See [docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md)
-> for what's needed to go live.
+It pairs two kinds of model through [OpenRouter](https://openrouter.ai):
+**Jev** (`typesafe/jev-1.13`) makes fast, typed decisions (intent, language, medical or
+emergency, prompt injection, "is this answer supported by the sources?"), and an **LLM**
+(Claude Haiku by default, with fallbacks) writes the replies and calls the booking tools.
 
-## Admin
+> [!IMPORTANT]
+> **This is a demo.** It is set up for **Prominence Hospital**, a *fictional* health-screening
+> centre in Singapore with an assistant called **Mira**. The hospital, doctors, packages, prices,
+> patients and chats are invented, and the insurance and scheme summaries are simplified. It is
+> not a real hospital, and the assistant does not give medical advice.
 
-Staff sign in with a role (owner, admin, agent). Sections: **Inbox** (live and past chats,
-filters, sources behind every answer, take over / hand back), **Appointments** (list, staff
-booking, reschedule, cancel, completed / no-show, booked in chat or by staff),
-**Schedule** (week capacity grid, clinics and opening hours, doctors, weekly hours,
-holidays and leave, slot generation), **Packages** and add-ons, **Tickets**,
-**Follow-ups**, **Patients** (tags, notes, history, PDPA erasure), **Knowledge base**
-(files, images, text, URLs, indexing status, test a question), **Usage** (tokens and cost
-by day, model and conversation, budget and alerts), **Models & budget**, **Chat widget**
-settings, and **Team & account**. Agents only see the day-to-day sections.
+<p align="center">
+  <img src="docs/images/widget-booking.gif" alt="Booking a health screening in the chat widget: a question answered with sources, then package, time, patient details, add-ons and confirmation" width="380">
+</p>
+<p align="center"><em>A real chat with live models: a fact-checked answer with sources, then a booking from package to confirmation.</em></p>
 
-## How a chat turn works
+## Highlights
 
+- **Answers with sources, fact-checked.** Knowledge answers must cite passages from the hospital's
+  own guides; Jev checks every claim against them. Unsupported answers are retried once, then the
+  assistant says it is not sure and hands the chat to a person.
+- **No diagnosis.** Medical questions and emergencies get a fixed reply (call 995 or go to A&E, a
+  doctor must check), with buttons to book a GP consult or talk to a person.
+- **Books in the chat.** Packages, live slots, a 10-minute hold, a patient details form, suitable
+  add-ons, a summary, and booking only after an explicit confirm.
+- **Five languages.** English, Chinese, Malay, Tamil and Indonesian, detected per message.
+- **Complaints become tickets** and hand off to staff; "Talk to a person" is always one click away.
+- **PDPA-minded.** Consent before chatting, ID numbers masked before storage and models, patient
+  erasure.
+- **Model router.** Primary model plus ordered fallbacks on errors, rate limits, timeouts or a
+  spent monthly budget. Every call is logged with tokens, cost and latency.
+- **Runs offline.** `MODEL_MODE=offline` swaps every model for deterministic stand-ins, so tests,
+  CI and demos need no API key.
+
+## How the agent works
+
+```mermaid
+flowchart TD
+    M(["Customer message"]) --> P["Mask ID numbers · save contact details"]
+    P --> T{{"Jev triage on OpenRouter<br/>intent · language · medical · emergency · injection"}}
+    P -. "in parallel" .-> RAG["Embed question → top-k knowledge-base passages<br/>+ package catalogue"]
+    T -- "medical / emergency" --> MED["Fixed safety reply<br/>995 / A&E · no diagnosis · book a consult"]
+    T -- "injection" --> INJ["Fixed scope reply"]
+    T -- "asks for a person" --> HO["Hand off to staff"]
+    T -- "knowledge · booking · complaint · small talk" --> SK["Skill agent on the LLM<br/>Claude Haiku → GPT-4o mini → Gemini Flash Lite"]
+    RAG --> SK
+    SK -- "knowledge answer + SOURCES" --> GR{{"Jev fact-check<br/>every claim supported?"}}
+    GR -- "yes" --> OUT(["Reply with sources and cards,<br/>streamed to the widget"])
+    GR -- "no: retry once, then" --> NS["'Not sure' + hand off"]
+    SK -- "booking / complaint / small talk" --> OUT
 ```
-customer message ─► triage (Jev on OpenRouter → small-LLM fallback → keyword rules)
-   │                 intent · language · medical/emergency · frustration · injection
-   ├─ medical / emergency ─► fixed reply: no diagnosis, call 995 / A&E, book a consult
-   ├─ injection ─────────► scope reply        ├─ "a person, please" ─► handoff
-   └─ skill (Pydantic AI agent with only its own tools), via the model router:
-        knowledge  RAG over kb_chunks (pgvector), must cite sources, else "not sure"
-        booking    packages · slots · 10-min hold · book only after explicit confirm
-        complaint  empathetic reply · opens a ticket · hands off to staff
-        small talk
-   ─► grounding check on knowledge answers (retry once, then hand off)
-   ─► reply streamed to the widget (SSE) and stored with sources, model, tokens, latency
-```
 
-The model router tries the primary model (default Claude Haiku) and then the agent config's
-ordered fallbacks; it moves on when the monthly token budget is spent (primary only), on rate
-limits, provider errors and timeouts, and records every call in `usage_events` with its cost.
+1. **Triage (Jev).** Jev isn't a chat model: the API sends it the recent conversation as a
+   `state` and six typed questions in one call to OpenRouter's decisions endpoint (about 0.6 s).
+   It returns a choice with probabilities for each (intent, language, medical advice, emergency,
+   injection) and a frustration score. If Jev is unavailable, a small LLM answers the same typed
+   schema, and keyword rules in all five languages are the last safety net.
+2. **Guardrails first.** Medical, emergency and injection messages never reach the LLM: they get
+   fixed, translated replies.
+3. **Skills (LLM).** Everything else goes to one of four small Pydantic AI agents (knowledge,
+   booking, complaint, small talk), each with its own instructions and only the tools it needs.
+   The model router tries the primary model and walks the fallbacks.
+4. **Fact-check (Jev).** Knowledge answers cite labelled passages; Jev judges whether the answer
+   is supported, and the probability must clear the hand-off threshold set in the admin.
+5. **Persist and stream.** The reply is stored with its sources, cards, model, tokens and latency,
+   then streamed to the widget over server-sent events.
 
-`MODEL_MODE=offline` swaps every model (chat, triage, grounding, embeddings) for deterministic
-local stand-ins, so tests, CI and the seed run need no API key. Set `MODEL_MODE=live` and
-`OPENROUTER_API_KEY` for real answers.
+The full walkthrough, with the Jev request format, the fallback chains, the booking engine and
+the data model, is in **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
+
+## Screenshots
+
+### Chat widget
+
+| Consent and language | Answer with sources | No-diagnosis guardrail |
+| :---: | :---: | :---: |
+| <img src="docs/images/widget-consent.png" width="260" alt="PDPA consent and language choice"> | <img src="docs/images/widget-answer-sources.png" width="260" alt="Price and fasting answer citing the price list and package fine print"> | <img src="docs/images/widget-medical-guardrail.png" width="260" alt="Chest pain question answered with call 995 or go to A&E, with buttons to book a GP consult or talk to a person"> |
+
+| Patient details | Suggested add-ons | Booked |
+| :---: | :---: | :---: |
+| <img src="docs/images/widget-details.png" width="260" alt="Patient details form during a held booking"> | <img src="docs/images/widget-addons.png" width="260" alt="Optional add-ons suited to the package and patient"> | <img src="docs/images/widget-booked.png" width="260" alt="Booking confirmed with reference and preparation instructions"> |
+
+Replies follow the customer's language: <a href="docs/images/widget-multilingual.png">a question in Chinese</a>.
+
+### Admin console
+
+**Inbox:** every chat, the model, latency, tokens and intent under each bot reply, and one-click take-over.
+![Inbox with a booking conversation open](docs/images/admin-inbox.png)
+
+| Models and budget (Jev + reply models) | Usage and cost |
+| :---: | :---: |
+| ![Models and budget page](docs/images/admin-models.png) | ![Usage page](docs/images/admin-usage.png) |
+
+| Knowledge base | Appointments |
+| :---: | :---: |
+| ![Knowledge base page](docs/images/admin-knowledge-base.png) | ![Appointments page](docs/images/admin-appointments.png) |
+
+<details>
+<summary>More admin screens</summary>
+
+| Schedule | Packages and add-ons |
+| :---: | :---: |
+| ![Schedule](docs/images/admin-schedule.png) | ![Packages](docs/images/admin-packages.png) |
+
+| Tickets | Patients |
+| :---: | :---: |
+| ![Tickets](docs/images/admin-tickets.png) | ![Patients](docs/images/admin-patients.png) |
+
+| Chat widget settings | Sign-in |
+| :---: | :---: |
+| ![Chat widget settings](docs/images/admin-chat-widget.png) | ![Sign-in](docs/images/admin-signin.png) |
+
+</details>
+
+Screenshots and the GIF were taken from a local copy running the fictional seed data with live
+models (`MODEL_MODE=live`).
 
 ## Stack
 
 | Area | Tech |
 | --- | --- |
 | API | Python 3.12, FastAPI, Pydantic AI, SQLModel (SQLAlchemy 2.0 async + asyncpg), Alembic, Redis, pydantic-settings |
-| Models | Any model on [OpenRouter](https://openrouter.ai), primary + ordered fallbacks |
-| Database | PostgreSQL 16 with pgvector (embeddings for the knowledge base) |
+| Models | [OpenRouter](https://openrouter.ai): Jev `typesafe/jev-1.13` for decisions; any chat model for replies (default `anthropic/claude-haiku-5.5`, fallbacks `openai/gpt-4o-mini`, `google/gemini-2.5-flash-lite`); `openai/text-embedding-3-small` |
+| Database | PostgreSQL 16 with pgvector |
 | Admin / widget | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query |
-| Tests | pytest + pytest-asyncio + httpx, Vitest + Testing Library, Playwright (stub) |
+| Tests | pytest + httpx, Vitest + Testing Library, Playwright, a 29-case eval set |
 | Tooling | uv, pnpm workspaces, ruff, mypy, ESLint, tsc, GitHub Actions |
 
 ## Layout
 
 ```
 apps/
-  api/        FastAPI service: app/{agent,routers,models,services,workers}, alembic/, tests/
-  admin/      staff console (inbox, appointments, schedules, products, KB, usage, settings, accounts)
-  widget/     customer chat page
+  api/        FastAPI service: app/{agent,routers,models,services}, alembic/, tests/
+  admin/      staff console
+  widget/     customer chat
 packages/
-  ui/         shared React components + brand palette (Tailwind theme tokens)
-  sdk/        API client (placeholder for an OpenAPI-generated client)
-evals/        agent evaluation harness; seed/ holds the demo data
-infra/        docker-compose.yml (postgres + pgvector, redis, api)
+  ui/         shared React components and brand palette
+  sdk/        API client (placeholder)
+evals/        eval cases; seed/ holds the fictional demo data
+docs/         technical documentation, deployment checklist, screenshots
 e2e/          Playwright tests
-scripts/      cross-platform helpers (seed)
+scripts/      seed helpers (bash, PowerShell)
 ```
 
-Brand palette (`packages/ui/src/theme.css`): **burgundy** primary (actions, sidebar, chat),
-**emerald** success/online, **plum** tags, **true red** errors — available as Tailwind
-utilities such as `bg-primary`, `bg-sidebar`, `text-success`, `bg-tag`, `text-danger`.
+## Quick start
 
-## Run it locally
-
-Prerequisites: [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), Node 20+,
-pnpm, and Docker for Postgres and Redis.
+Prerequisites: [uv](https://docs.astral.sh/uv/) (it installs Python 3.12), Node 20+, pnpm, Docker.
 
 ```bash
-cp .env.example .env            # then set JWT_SECRET and OPENROUTER_API_KEY
+cp .env.example .env            # set JWT_SECRET; MODEL_MODE=offline needs no API key
 make install                    # uv sync + pnpm install
-make up                         # postgres + redis in Docker
+make up                         # Postgres (pgvector) + Redis in Docker
 make migrate                    # alembic upgrade head
-make dev-api                    # http://localhost:8000  (docs at /docs)
+make dev-api                    # http://localhost:8000  (API docs at /docs)
 make dev-admin                  # http://localhost:5173
 make dev-widget                 # http://localhost:5174
+make seed                       # load the fictional Prominence Hospital data through the API
 ```
 
-Windows PowerShell (no `make`), from the repo folder, each long-running command in its own
-terminal:
+Windows PowerShell (no `make`), each long-running command in its own terminal:
 
 ```powershell
-copy .env.example .env                       # then set JWT_SECRET and OPENROUTER_API_KEY
-docker compose up -d                         # Postgres (pgvector) + Redis
+copy .env.example .env
+docker compose up -d
 cd apps/api; python -m uv sync; python -m uv run alembic upgrade head
-python -m uv run uvicorn app.main:app --reload   # API on http://localhost:8000
-pnpm install; pnpm dev:admin                 # admin on http://localhost:5173
-pnpm dev:widget                              # chat widget on http://localhost:5174
+python -m uv run uvicorn app.main:app --reload
+pnpm install; pnpm dev:admin
+pnpm dev:widget
+./scripts/seed.ps1
 ```
 
-`docker compose` reads `compose.yaml` in the repo root. Plain `docker compose up -d` starts
-Postgres and Redis only; `docker compose --profile full up -d --build` also runs the API in a
-container on port 8000. On first start Postgres also creates an `agent_test` database for
-the Postgres tests (they drop its tables, so they never touch `agent`).
+The seed creates the demo staff accounts listed in `evals/seed/accounts.yaml`; their password is
+`SEED_STAFF_PASSWORD` or one generated and printed by the seed run (it is never stored in the
+repo). For real answers set `MODEL_MODE=live` and `OPENROUTER_API_KEY`, restart the API and press
+**Re-index all** on the Knowledge base page (offline and live embeddings can't be mixed).
 
-`MODEL_MODE=offline` runs without paid model calls (deterministic stand-ins). Switch to
-`MODEL_MODE=live` once your OpenRouter account has credits, then use **Re-index all** on the
-Knowledge base page: offline and live embeddings can't be mixed.
+All settings are listed in the [configuration reference](docs/TECHNICAL.md#16-configuration-reference).
 
-Run the API tests against Postgres too:
-
-```powershell
-$env:TEST_POSTGRES_URL = "postgresql+asyncpg://agent:agent@localhost:5432/agent_test"
-$env:TEST_ALL_ON_POSTGRES = "1"; cd apps/api; python -m uv run pytest
-```
-
-## Tests and checks
+## Tests and evals
 
 ```bash
-make test        # pytest (api) + vitest (admin, widget)
+make test        # pytest (API, SQLite, offline models) + vitest (admin, widget)
 make lint        # ruff + eslint
 make typecheck   # mypy + tsc
-pnpm e2e         # Playwright: starts the API (offline, fresh SQLite) and both apps itself
-                 # (install the browser once: pnpm exec playwright install chromium)
+pnpm e2e         # Playwright: starts an offline API and both apps itself
+make seed-check  # the seed suite against a throwaway in-process API
+cd apps/api && uv run python evals_runner.py --api http://localhost:8000   # 29 live evals
 ```
 
-The end-to-end suite (`e2e/`) covers sign-in, a knowledge-base entry that the bot then
-answers from, creating a package and slots and booking it in the chat, and taking over a
-chat. The API tests need no database or key: they run on SQLite with scripted or offline models.
-Postgres-only tests (pgvector search, concurrent booking) are marked `postgres` and run when
-`TEST_POSTGRES_URL` points at an empty database. CI (`.github/workflows/ci.yml`) runs all of
-the above plus an offline render of the Alembic migration.
+The evals check the agent's decisions on a deliberately tricky knowledge base: superseded price
+lists, policy exceptions, insurance edge cases, guides only in Chinese or Malay, unanswerable
+questions, diagnosis requests, complaints and prompt injection. See [evals/README.md](evals/README.md).
 
-## Evals
+## Deployment
 
-`evals/cases/knowledge.yaml` holds 29 cases that check the agent's decisions on a deliberately
-tricky demo knowledge base (superseded prices, policy exceptions, insurance edge cases, guides in
-Chinese and Malay, unanswerable questions, diagnosis requests, complaints). Run them live with
-`cd apps/api; uv run python evals_runner.py --api http://localhost:8000`; CI runs the
-model-free ones. See [evals/README.md](evals/README.md).
+The API ships as a Docker image ([apps/api/Dockerfile](apps/api/Dockerfile)) that migrates the
+database and starts uvicorn; the admin and widget are static Vite builds. The planned setup
+(Oracle Cloud VM with Dokploy, Cloudflare Pages, R2 backups) and the go-live tasks are in
+[docs/DEPLOYMENT_CHECKLIST.md](docs/DEPLOYMENT_CHECKLIST.md) and
+[docs/TECHNICAL.md](docs/TECHNICAL.md#18-deployment).
 
-## Demo seed data
+## Status
 
-`evals/seed/` contains fixtures for **Prominence Hospital**, a fictional private hospital in
-Singapore: staff accounts, health-screening packages and add-ons (SGD prices, preparation
-instructions), clinics, doctors and the languages they speak, weekly schedules, FAQ documents
-(packages, MediSave, MediShield Life, Integrated Shield Plans, CHAS, international patients),
-sample customers, chats in English, Mandarin, Malay, Tamil and Bahasa Indonesia, appointments
-in every status, complaint tickets, follow-ups and rules for usage history. Everything is
-invented; scheme summaries are simplified for demo use only.
-
-The data is entered by an automated test suite, `apps/api/tests/seed/` (pytest marker
-`seed`), which goes **through the real HTTP API and chat endpoints** rather than writing to the
-database, so seeding doubles as an end-to-end check. It is excluded from `make test`.
-With the API running:
-
-```bash
-make seed                  # macOS / Linux  (or ./scripts/seed.sh)
-./scripts/seed.ps1         # Windows PowerShell
-```
-
-Set `SEED_API_URL` to target another server and `SEED_STAFF_PASSWORD` to choose the staff
-password (otherwise one is generated and printed). `SEED_API_URL=inprocess` (or
-`make seed-check`) runs the whole suite against a throwaway in-process API with offline
-models; CI does this on every push. Endpoints that are not built yet are
-reported as skipped with a `TODO:` message, and steps that depend on them skip too; the suite
-fills in as features are built. Chat replay calls the configured model, so it uses tokens.
-`apps/api/tests/test_seed_fixtures.py` checks the fixtures' cross-references in the normal suite.
+Working end to end: chat with sources and guardrails, booking in chat, complaints and hand-off,
+five languages, the full admin. Not built yet: sending follow-up messages (email/SMS), Singpass
+Myinfo, payments, web search.
 
 ## License
 
