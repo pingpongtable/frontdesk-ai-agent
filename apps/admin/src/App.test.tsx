@@ -166,7 +166,9 @@ describe("knowledge base detail", () => {
     });
     renderAt("/knowledge-base/k1");
     expect(await screen.findByRole("heading", { name: "Payment FAQ" })).toBeInTheDocument();
-    expect(screen.getByText("Grace Lim")).toBeInTheDocument();
+    const details = screen.getByRole("heading", { name: "Details" }).closest("section")!;
+    expect(within(details).getByText("Grace Lim")).toBeInTheDocument();
+    expect(within(details).getByText(/1 of 2 chunks searchable/)).toBeInTheDocument();
     expect(screen.getAllByText("We accept PayNow.").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: /Yes, PayNow works/ })).toHaveAttribute("href", "/inbox/c9");
     fireEvent.click(screen.getByRole("button", { name: "Download original" }));
