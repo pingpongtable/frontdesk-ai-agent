@@ -1,10 +1,10 @@
-# Interactive AI Agent
+# Frontdesk AI Agent
 
-An open-source, self-hosted AI customer-service agent for a single business. Customers chat in an
-embeddable **widget**; the agent answers from the business's **knowledge base** with sources,
-explains packages and prices, and books, reschedules or cancels **appointments**. Staff use the
-**admin** console to watch every chat, take over, manage the catalogue, schedules and knowledge
-base, tune the bot, and track tokens and cost.
+An open-source, self-hosted AI front desk for a single business, such as a clinic or screening
+centre. Customers chat in an embeddable **widget**; the agent answers from the business's
+**knowledge base** with sources, explains packages and prices, and books, reschedules or cancels
+**appointments**. Staff use the **admin** console to watch every chat, take over, manage the
+catalogue, schedules and knowledge base, tune the bot, and track tokens and cost.
 
 It pairs two kinds of model through [OpenRouter](https://openrouter.ai):
 **Jev** (`typesafe/jev-1.13`) makes fast, typed decisions (intent, language, medical or

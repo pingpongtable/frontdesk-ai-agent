@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../../.env"), extra="ignore")
 
     app_env: str = "development"
-    app_name: str = "Interactive AI Agent"
+    app_name: str = "Frontdesk AI Agent"
 
     database_url: str = "postgresql+asyncpg://agent:agent@localhost:5432/agent"
     redis_url: str = "redis://localhost:6379/0"

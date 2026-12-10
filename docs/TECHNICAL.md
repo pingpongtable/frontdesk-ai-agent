@@ -5,7 +5,7 @@
 > CHAS) are simplified for the demo and must not be relied on. This is not a real hospital and
 > the assistant gives no medical advice.
 
-This document explains how the Interactive AI Agent is built and how to run, configure, test and
+This document explains how the Frontdesk AI Agent is built and how to run, configure, test and
 deploy it. For a shorter overview with screenshots, see the [README](../README.md).
 
 Contents
